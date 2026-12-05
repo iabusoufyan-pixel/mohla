@@ -25,7 +25,7 @@
   async function load(){
     try{
       const j=await api('GET','/api/state');
-      S={rate:j.rate,share:j.share??50,partners:j.partners,clients:j.clients||{}};sortPartners();
+      S={rate:j.rate,share:j.share??50,totalCap:+j.total_capital||0,partners:j.partners,clients:j.clients||{}};sortPartners();
       if(!loaded){loaded=true;setStatus('البيانات محدّثة')}
       route();
     }catch(e){if(e.message!=='login')setStatus('تعذّر تحميل البيانات، تأكد من الاتصال',true)}
@@ -42,6 +42,7 @@
   const partner=id=>S.partners.find(p=>String(p.id)===String(id));
   const clientsOf=id=>S.clients[String(id)]||[];
   const clientAt=(id,slot)=>clientsOf(id).find(c=>c.slot===slot);
+  const pctOf=cap=>S.totalCap?Math.round(cap/S.totalCap*1000)/10:0;
   function stats(id){
     let taken=0,due=0,paid=0,n=0;
     for(const c of clientsOf(id)){if(c.name||c.taken||c.due)n++;taken+=+c.taken||0;due+=+c.due||0;if(c.paid)paid+=+c.due||0}
@@ -64,7 +65,7 @@
   function setVal(i,v){if(document.activeElement!==i) i.value=v??''}
   const td=x=>{const c=document.createElement('td');if(x)c.append(x);return c};
   function showTiles(t){
-    $('s-cap').textContent=fmt(t.cap);$('s-spent').textContent=fmt(t.spent);$('s-left').textContent=fmt(t.left);
+    $('s-cap').textContent=fmt(t.cap);$('s-pct-row').hidden=!current;$('s-pct').textContent=pctOf(t.cap)+'٪';$('s-spent').textContent=fmt(t.spent);$('s-left').textContent=fmt(t.left);
     const ps=Math.round(t.profit*S.share)/100;
     $('s-pshare-k').textContent=(current?'نصيب الشريك':'نصيب الشركاء')+' ('+S.share+'٪)';$('s-pshare').textContent=fmt(ps);
     $('s-oshare-k').textContent='نصيب التشغيل ('+(100-S.share)+'٪)';$('s-oshare').textContent=fmt(t.profit-ps);
@@ -88,7 +89,7 @@
     if(!S.partners.length){const tr=document.createElement('tr');const c=td();c.colSpan=10;c.className='empty';c.textContent='لا يوجد شركاء بعد. اضغط «إضافة شريك».';tr.append(c);tb.append(tr)}
     S.partners.forEach((p,k)=>{
       const tr=document.createElement('tr');
-      const up=(f,v)=>{p[f]=v;if(f==='capital')sortPartners();run('p'+p.id,()=>api('PUT','/api/partner/'+p.id,{[f]:v}));refresh()};
+      const up=(f,v)=>{p[f]=v;if(f==='capital'){sortPartners();S.totalCap=S.partners.reduce((a,x)=>a+(+x.capital||0),0)}run('p'+p.id,()=>api('PUT','/api/partner/'+p.id,{[f]:v}));refresh()};
       const idx=td();idx.className='idx';idx.textContent=k+1;
       const t=stats(p.id);
       const cell=(v,cls)=>{const c=td();c.className='num calc'+(cls?' '+cls:'');c.textContent=v;return c};
@@ -104,12 +105,12 @@
       armed(del,'✕','تأكيد حذف الشريك وعملائه',()=>run('p'+p.id,()=>api('DELETE','/api/partner/'+p.id)).then(load));
       const act=td();const ai=document.createElement('div');ai.style.cssText='display:flex;gap:6px;align-items:center';ai.append(open,del);act.append(ai);
       tr.append(idx,td(field('w-name','text',p.name,'اسم الشريك',v=>up('name',v))),td(field('w-money','number',p.capital,'0',v=>up('capital',v))),
-        cell(fmt(t.spent)),cell(fmt(t.left),t.left<0?'neg':''),cell(t.n),cell(fmt(t.due)),cell(fmt(t.profit)),cell(fmt(Math.round(t.profit*S.share)/100),'pos'),acct,act);
+        cell(pctOf(+p.capital||0)+'٪','gold'),cell(fmt(t.spent)),cell(fmt(t.left),t.left<0?'neg':''),cell(t.n),cell(fmt(t.due)),cell(fmt(t.profit)),cell(fmt(Math.round(t.profit*S.share)/100),'pos'),acct,act);
       tb.append(tr);
     });
     const all={cap:0,spent:0,left:0,due:0,profit:0,paid:0,n:0};
     for(const p of S.partners){const t=stats(p.id);for(const k in all) all[k]+=t[k]}
-    $('p-cap').textContent=fmt(all.cap);$('p-spent').textContent=fmt(all.spent);$('p-left').textContent=fmt(all.left);
+    $('p-cap').textContent=fmt(all.cap);$('p-pct').textContent=(all.cap?100:0)+'٪';$('p-spent').textContent=fmt(all.spent);$('p-left').textContent=fmt(all.left);
     $('p-n').textContent=all.n;$('p-due').textContent=fmt(all.due);$('p-profit').textContent=fmt(all.profit);$('p-pshare').textContent=fmt(Math.round(all.profit*S.share)/100);$('th-share').textContent='نصيب الشريك '+S.share+'٪';
     showTiles(all);
   }
@@ -205,7 +206,7 @@
   }
   $('cap-input').addEventListener('change',()=>{
     const p=partner(current);if(!p||!ADMIN) return;const v=$('cap-input').value===''?null:+$('cap-input').value;
-    p.capital=v;sortPartners();run('p'+p.id,()=>api('PUT','/api/partner/'+p.id,{capital:v}));refresh();
+    p.capital=v;sortPartners();S.totalCap=S.partners.reduce((a,x)=>a+(+x.capital||0),0);run('p'+p.id,()=>api('PUT','/api/partner/'+p.id,{capital:v}));refresh();
   });
   $('add-client').addEventListener('click',()=>{extra++;renderPartner();const r=cRows.get(slotCount(current));if(r)setTimeout(()=>r.name.focus(),0)});
 

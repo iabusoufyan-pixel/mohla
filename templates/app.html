@@ -20,7 +20,7 @@
 <link rel="apple-touch-icon" href="{{ url_for('static', filename='logo.svg') }}">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@600;700&display=swap">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=6">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=7">
 </head>
 <body data-role="{{ role }}">
 <div class="band gut"><div class="band-in">
@@ -64,6 +64,7 @@
       <div class="card-h"><h2 id="sum-title">كشف الحساب</h2><span class="pill" id="sum-pill">—</span></div>
       <div class="rows">
         <div class="row"><span class="k">رأس المال</span><span class="val num" id="s-cap">—</span></div>
+        <div class="row" id="s-pct-row" hidden><span class="k">النسبة من مجموع رأس المال</span><span class="val num gold" id="s-pct">—</span></div>
         <div class="row"><span class="k">المصروف على العملاء</span><span class="val num bad" id="s-spent">—</span></div>
         <div class="row"><span class="k">المطلوب من العملاء</span><span class="val num gold" id="s-due">—</span></div>
         <div class="row"><span class="k">الربح المتوقع</span><span class="val num good" id="s-profit">—</span></div>
@@ -89,10 +90,10 @@
       <button id="add-partner" type="button">+ إضافة شريك</button>
     </div>
     <div class="scroll">
-      <table style="min-width:1180px">
-        <thead><tr><th>#</th><th>الاسم</th><th>رأس المال</th><th>المصروف</th><th>الباقي</th><th>العملاء</th><th>المطلوب</th><th>الربح</th><th id="th-share">نصيب الشريك</th><th>دخول الشريك</th><th></th></tr></thead>
+      <table style="min-width:1260px">
+        <thead><tr><th>#</th><th>الاسم</th><th>رأس المال</th><th>النسبة</th><th>المصروف</th><th>الباقي</th><th>العملاء</th><th>المطلوب</th><th>الربح</th><th id="th-share">نصيب الشريك</th><th>دخول الشريك</th><th></th></tr></thead>
         <tbody id="partners"></tbody>
-        <tfoot><tr><td></td><td>المجموع</td><td class="num" id="p-cap">0</td><td class="num" id="p-spent">0</td><td class="num" id="p-left">0</td><td class="num" id="p-n">0</td><td class="num" id="p-due">0</td><td class="num" id="p-profit">0</td><td class="num" id="p-pshare">0</td><td></td><td></td></tr></tfoot>
+        <tfoot><tr><td></td><td>المجموع</td><td class="num" id="p-cap">0</td><td class="num" id="p-pct">0</td><td class="num" id="p-spent">0</td><td class="num" id="p-left">0</td><td class="num" id="p-n">0</td><td class="num" id="p-due">0</td><td class="num" id="p-profit">0</td><td class="num" id="p-pshare">0</td><td></td><td></td></tr></tfoot>
       </table>
     </div>
     <p class="note">«فتح صفحته» يعرض عملاء الشريك. المصروف يُحسب تلقائيًا من مجموع ما أخذه عملاؤه. «إنشاء دخول» يعطي الشريك اسم مستخدم وكلمة مرور، فيدخل الموقع ويطّلع على صفحته فقط دون أن يعدّل شيئًا.</p>
@@ -215,6 +216,6 @@
 </div>
 
 <input type="file" id="file" accept="image/*,application/pdf" hidden>
-<script src="{{ url_for('static', filename='app.js') }}?v=6"></script>
+<script src="{{ url_for('static', filename='app.js') }}?v=7"></script>
 </body>
 </html>

@@ -19,7 +19,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 BASE = os.path.dirname(os.path.abspath(__file__))
 db = SQLAlchemy()
 
-DEFAULT_RATE = 14.0
+DEFAULT_RATE = 30.0
 MAX_BOND_BYTES = 6 * 1024 * 1024
 BOND_TYPES = {"image/jpeg", "image/png", "image/webp", "image/heic", "image/heif", "application/pdf"}
 
@@ -258,6 +258,7 @@ def register(app):
                 clients.setdefault(str(c.partner_id), []).append(client_json(c, u.role != "admin"))
         return jsonify(
             role=u.role, username=u.username, rate=get_rate(), share=get_share(),
+            total_capital=db.session.query(db.func.coalesce(db.func.sum(Partner.capital), 0)).scalar() or 0,
             partners=[{"id": p.id, "name": p.name or "", "capital": p.capital, "order": p.order,
                        "account": accounts.get(p.id) if u.role == "admin" else None} for p in partners],
             clients=clients)

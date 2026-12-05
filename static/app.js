@@ -191,13 +191,13 @@
       if(!r){
         const tr=document.createElement('tr');
         const up=(f,v)=>{
-          const c={...(clientAt(0,slot)||{slot}),[f]:v};
+          const c={...(clientAt(0,slot)||{slot}),[f==='bond_no'?'bondNo':f]:v};
           if(f==='taken'){c.rate=v==null?null:S.rate;c.due=v==null?null:Math.round(v*(1+S.rate/100)*100)/100}
           putClient(c);updateRow(slot);refresh();
           run('c'+slot,()=>api('PUT','/api/client/'+slot,{[f]:v})).then(x=>{putClient(x);updateRow(slot)}).catch(()=>{});
         };
         r={tr,name:field('w-name','text',d.name,'اسم العميل',v=>up('name',v)),nid:field('w-id','text',d.nid,'رقم الهوية',v=>up('nid',v)),
-           bond:document.createElement('td'),taken:field('w-money','number',d.taken,'0',v=>up('taken',v)),due:field('w-money auto','number',d.due,'تلقائي',()=>{}),
+           bond:field('w-id','text',d.bondNo,'رقم السند',v=>up('bond_no',v)),taken:field('w-money','number',d.taken,'0',v=>up('taken',v)),due:field('w-money auto','number',d.due,'تلقائي',()=>{}),
            profit:document.createElement('td'),phone:field('w-phone','tel',d.phone,'05xxxxxxxx',v=>up('phone',v)),wa:document.createElement('a'),paid:document.createElement('input'),idx:td()};
         r.due.readOnly=true;r.due.tabIndex=-1;r.due.title='يُحسب تلقائيًا من المأخوذ ونسبة الربح';
         r.nid.inputMode='numeric';r.nid.style.direction='ltr';r.nid.style.textAlign='right';
@@ -207,13 +207,14 @@
         r.idx.className='idx';
         const ph=document.createElement('div');ph.className='phone';ph.append(r.phone,r.wa);
         const paidTd=td(r.paid);paidTd.className='keep';
-        tr.append(r.idx,td(r.name),td(r.nid),r.bond,td(r.taken),td(r.due),r.profit,td(ph),paidTd);
+        r.bond.style.direction='ltr';r.bond.style.textAlign='right';
+        tr.append(r.idx,td(r.name),td(r.nid),td(r.bond),td(r.taken),td(r.due),r.profit,td(ph),paidTd);
         cRows.set(slot,r);
       }
       if(tb.children[k]!==r.tr) tb.insertBefore(r.tr,tb.children[k]||null);
       r.idx.textContent=slot;
       setVal(r.name,d.name);setVal(r.nid,d.nid);setVal(r.taken,d.taken);setVal(r.due,d.due);setVal(r.phone,d.phone);r.paid.checked=!!d.paid;
-      const bk=(d.bond||'')+'';if(r.bond.dataset.k!==bk){r.bond.dataset.k=bk;r.bond.replaceChildren(bondCell(slot,d))}
+      setVal(r.bond,d.bondNo);
       updateRow(slot);
     });
     let taken=0,due=0,paid=0;for(const c of S.clients){taken+=+c.taken||0;due+=+c.due||0;if(c.paid)paid+=+c.due||0}
@@ -260,12 +261,10 @@
     const t=$('n-taken').value===''?null:+$('n-taken').value;
     const btn=$('n-save');btn.disabled=true;
     try{
-      const c=await run('new',()=>api('POST','/api/client',{name,nid:$('n-nid').value,phone:$('n-phone').value,taken:t}));
-      const f=$('n-bond').files[0];
-      if(f){const fd=new FormData();fd.append('file',f);try{await run('c'+c.slot,()=>api('POST','/api/client/'+c.slot+'/bond',fd))}catch(err){$('n-err').textContent='حُفظ العميل لكن تعذّر رفع السند: '+err.message}}
+      const c=await run('new',()=>api('POST','/api/client',{name,nid:$('n-nid').value,phone:$('n-phone').value,bond_no:$('n-bond').value,taken:t}));
       $('n-done-txt').textContent='أُضيف «'+name+'» إلى العملاء'+(t!=null?' بمبلغ '+fmt(t)+'، والمطلوب '+fmt(c.due)+' ريال':'')+'.';
       $('n-done').hidden=false;
-      for(const id of ['n-name','n-nid','n-phone','n-taken']) $(id).value='';$('n-bond').value='';newCalc();
+      for(const id of ['n-name','n-nid','n-phone','n-taken','n-bond']) $(id).value='';newCalc();
       await load();
     }catch(err){$('n-err').textContent=err.message}
     btn.disabled=false;

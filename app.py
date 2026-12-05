@@ -60,6 +60,7 @@ class Client(db.Model):
     paid = db.Column(db.Boolean, default=False)
     bond = db.deferred(db.Column(db.LargeBinary, nullable=True))
     bond_type = db.Column(db.String(60), nullable=True)
+    bond_no = db.Column(db.String(60), nullable=True)  # رقم السند
     __table_args__ = (db.UniqueConstraint("partner_id", "slot"),)
 
 
@@ -123,10 +124,22 @@ def create_app():
     db.init_app(app)
     with app.app_context():
         db.create_all()
+        add_missing_columns()
         migrate_pool()
         ensure_admin()
     register(app)
     return app
+
+
+def add_missing_columns():
+    """يضيف الأعمدة الجديدة لقاعدة بيانات موجودة من قبل."""
+    try:
+        cols = {c["name"] for c in db.inspect(db.engine).get_columns("client")}
+        if "bond_no" not in cols:
+            with db.engine.begin() as con:
+                con.execute(db.text("ALTER TABLE client ADD COLUMN bond_no VARCHAR(60)"))
+    except Exception as e:
+        print(f"*** column migration failed: {e} ***", flush=True)
 
 
 def migrate_pool():
@@ -263,7 +276,7 @@ def mask(v, head, tail):
 def client_json(c, partner_view=False):
     d = {"slot": c.slot, "name": c.name or "", "nid": c.nid or "", "taken": c.taken, "due": c.due,
          "rate": c.rate, "phone": c.phone or "", "paid": bool(c.paid), "bond": c.id if c.bond_type else None,
-         "bondType": c.bond_type or ""}
+         "bondType": c.bond_type or "", "bondNo": c.bond_no or ""}
     if partner_view:  # الشريك لا يرى الجوال ولا الهوية كاملة
         d["phone"] = mask(c.phone, 3, 2)
         d["nid"] = mask(c.nid, 0, 4)
@@ -402,7 +415,7 @@ def register(app):
             c = Client(partner_id=None, slot=slot)
             db.session.add(c)
         d = request.json or {}
-        for f, n in (("name", 160), ("nid", 40), ("phone", 40)):
+        for f, n in (("name", 160), ("nid", 40), ("phone", 40), ("bond_no", 60)):
             if f in d:
                 setattr(c, f, text(d[f], n))
         if "paid" in d:
@@ -420,7 +433,7 @@ def register(app):
     def client_new():
         d = request.json or {}
         top = db.session.query(db.func.max(Client.slot)).filter(Client.partner_id.is_(None)).scalar() or 0
-        c = Client(partner_id=None, slot=top + 1, name=text(d.get("name"), 160), nid=text(d.get("nid"), 40),
+        c = Client(partner_id=None, slot=top + 1, name=text(d.get("name"), 160), nid=text(d.get("nid"), 40), bond_no=text(d.get("bond_no"), 60),
                    phone=text(d.get("phone"), 40), paid=False)
         c.taken = num(d.get("taken"))
         if c.taken is not None:

@@ -1,8 +1,5 @@
 {# شروط الاتفاق بين الشركاء والمشغّل — يُعرض في صفحة الشريك والملخص #}
 {% set op = 100 - share %}
-{% set ex_profit = 10000 * rate / 100 %}
-{% set ex_partner = ex_profit * share / 100 %}
-{% set ex_op = ex_profit - ex_partner %}
 <section class="terms" id="terms">
   <div class="verse">
     <q>وَإِنَّ كَثِيرًا مِنَ الْخُلَطَاءِ لَيَبْغِي بَعْضُهُمْ عَلَى بَعْضٍ إِلَّا الَّذِينَ آمَنُوا وَعَمِلُوا الصَّالِحَاتِ وَقَلِيلٌ مَا هُمْ</q>
@@ -14,12 +11,18 @@
   <ol>
     <li><b>طبيعة الاتفاق:</b> أصحاب رؤوس الأموال يقدّمون المال، والمشغّل يقدّم العمل والإدارة. وتُجمع رؤوس الأموال في صندوق واحد يُشغَّل معًا.</li>
     <li><b>قسمة الربح:</b> الربح الصافي يُقسم {{ share|num }}٪ لأصحاب رؤوس الأموال و{{ op|num }}٪ للمشغّل. ونصيب أصحاب رؤوس الأموال يُوزَّع بينهم بحسب نسبة كل واحد من مجموع رأس المال.</li>
-    <li class="ex"><b>مثال توضيحي:</b> من دخل بـ <span class="num">10,000</span> ريال، وربح المال <span class="num">{{ rate|num }}٪</span> = <span class="num">{{ ex_profit|num }}</span> ريال:
-      <div class="exrows">
-        <span>للمشغّل</span><b class="num">{{ ex_op|num }} ﷼</b>
-        <span>لصاحب رأس المال</span><b class="num">{{ ex_partner|num }} ﷼</b>
-        <span>المجموع لصاحب رأس المال<small> (رأس ماله + ربحه)</small></span><b class="num">{{ (10000 + ex_partner)|num }} ﷼</b>
+    <li class="ex"><b>مثال توضيحي لثلاثة أشهر:</b> من دخل بـ <span class="num">20,000</span> ريال، والمال يدور كل شهر مرة (يُعطى للعملاء ويُسدَّد عند الراتب) بربح <span class="num">{{ rate|num }}٪</span>، ونصيبه من الربح يُعاد تشغيله:
+      {% set ns = namespace(cap=20000, op=0) %}
+      <div class="exrows ex3">
+        <span class="h">الشهر</span><span class="h">ربح الشهر</span><span class="h">للمشغّل</span><span class="h">لصاحب المال</span><span class="h">رصيده</span>
+        {% for m in ['الأول','الثاني','الثالث'] %}
+          {% set pr = ns.cap * rate / 100 %}{% set mine = pr * share / 100 %}
+          {% set ns.op = ns.op + pr - mine %}{% set ns.cap = ns.cap + mine %}
+          <span>{{ m }}</span><b class="num">{{ pr|num }}</b><b class="num">{{ (pr - mine)|num }}</b><b class="num">{{ mine|num }}</b><b class="num">{{ ns.cap|num }}</b>
+        {% endfor %}
       </div>
+      فيصير مجموع رأس ماله مع ربحه بعد ثلاثة أشهر قرابة <b class="num">{{ ns.cap|num }}</b> ريال، بربح <b class="num">{{ (ns.cap - 20000)|num }}</b> ريال، أي بزيادة <span class="num">{{ ((ns.cap - 20000) / 200)|round(1) }}٪</span>، وللمشغّل <b class="num">{{ ns.op|num }}</b> ريال.
+      <small class="exnote">وإن لم يُعِد تشغيل ربحه يصير المجموع <b class="num">{{ (20000 + 20000 * rate / 100 * share / 100 * 3)|num }}</b> ريال (رأس ماله مع ربح <span class="num">{{ (20000 * rate / 100 * share / 100 * 3)|num }}</span> ريال). وهذا كله تقدير يفترض تشغيل المال كاملًا كل شهر وسداد العملاء في وقتهم؛ فإن بقي جزء من المال دون تشغيل أو تأخّر عميل قلّ الربح.</small>
       وعلى ذلك قِس.</li>
     <li><b>الربح غير مضمون:</b> الأرقام في هذه الصفحة ربح متوقَّع لا مضمون، ولا يُشترط لأحد مبلغ ثابت. ولا يُستحق الربح إلا بعد تحصيله من العملاء وسلامة رأس المال.</li>
     <li><b>الخسارة:</b> كما نطمع بالربح، نحسب حساب الخسارة كأي مشروع تجاري. فإن وقعت خسارة جُبرت من الربح أولًا، فإن لم يكفِ فهي على رؤوس الأموال كلٌّ بنسبته، ويخسر المشغّل جهده وعمله.</li>

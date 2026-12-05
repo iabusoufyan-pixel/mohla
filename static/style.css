@@ -236,3 +236,7 @@ button.primary,.primary{background:var(--accent);color:#fff;border-color:var(--a
 .terms .verse cite{display:block;font-style:normal;font-size:12px;color:#d9c08c;margin:2px 0 8px}
 .terms .verse cite:last-child{margin-bottom:0}
 .terms .dua{text-align:center;color:var(--gold,#b8975a);font-weight:600;font-size:14px;margin:4px 0 10px}
+.terms .ex3{grid-template-columns:auto repeat(4,auto);max-width:520px;font-size:13px}
+.terms .ex3 .h{color:var(--muted,#6b7386);font-size:12px;font-weight:600}
+.terms .ex3 b{text-align:left}
+.terms .exnote{display:block;color:var(--muted,#6b7386);font-size:12.5px;line-height:1.8;margin:6px 0}

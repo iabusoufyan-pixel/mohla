@@ -157,6 +157,7 @@
         const rn=document.createElement('button');rn.type='button';rn.className='del';rn.style.fontSize='12px';rn.textContent='تجديد';
         armed(rn,'تجديد','يوقف القديم، تأكيد؟',()=>partnerLink(p,true,'copy'));lb.append(rn);
       }
+      if(p.notify){const nb=document.createElement('span');nb.className='pill';nb.title='أجهزة فعّلت الإشعارات';nb.textContent='🔔 '+p.notify;lb.append(nb);}
       lk.append(lb);
       const del=document.createElement('button');del.type='button';del.className='del';del.setAttribute('aria-label','حذف الشريك');del.textContent='✕';
       armed(del,'✕','تأكيد حذف الشريك',()=>run('p'+p.id,()=>api('DELETE','/api/partner/'+p.id)).then(load));

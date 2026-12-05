@@ -7,6 +7,11 @@
 <title>{{ m.name or 'صفحة الشريك' }} · سعة الشمال</title>
 <meta name="theme-color" content="#14213d">
 <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='logo.svg') }}">
+<link rel="manifest" href="/p/{{ token }}/manifest.json">
+<link rel="apple-touch-icon" href="{{ url_for('static', filename='icon-180.png') }}">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="سعة الشمال">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
 <style>
@@ -45,6 +50,23 @@ main{padding:0 max(18px,env(safe-area-inset-right,0px)) 40px max(18px,env(safe-a
 .terms .exrows{display:grid;grid-template-columns:auto auto;justify-content:space-between;gap:4px 12px;background:var(--bg);border-radius:12px;padding:10px 12px;margin:6px 0}
 .terms .exrows b{text-align:left}
 .terms .exrows small{color:var(--muted);font-size:12px}
+.bell{display:flex;align-items:center;gap:12px;background:#fff;border-radius:18px;padding:14px 16px;border:1px solid var(--line);margin-top:14px}
+.bell .ic{width:40px;height:40px;border-radius:12px;background:var(--bg);display:grid;place-items:center;flex:none}
+.bell .ic svg{width:22px;height:22px;stroke:var(--gold);fill:none;stroke-width:2}
+.bell .tx{flex:1;font-size:14px}
+.bell .tx small{display:block;color:var(--muted);font-size:12px;margin-top:2px;line-height:1.6}
+.bell button{font:inherit;font-size:14px;font-weight:600;border:0;border-radius:12px;padding:9px 14px;background:var(--navy);color:var(--paper);cursor:pointer;flex:none}
+.bell button.off{background:var(--bg);color:var(--navy)}
+.feed{background:#fff;border-radius:18px;padding:16px;border:1px solid var(--line);margin-top:14px}
+.feed h2{font-size:15px;margin-bottom:8px}
+.feed li{list-style:none;display:flex;justify-content:space-between;gap:10px;font-size:14px;padding:8px 0;border-top:1px solid var(--line)}
+.feed li:first-child{border-top:0}
+.feed time{color:var(--muted);font-size:12px;white-space:nowrap}
+.terms .verse{background:linear-gradient(160deg,var(--navy2),var(--navy));color:var(--paper);border-radius:16px;padding:16px;text-align:center;line-height:2;margin-bottom:16px}
+.terms .verse q{display:block;font-size:15px;font-weight:600;quotes:"«" "»"}
+.terms .verse cite{display:block;font-style:normal;font-size:12px;color:var(--gold2);margin:2px 0 8px}
+.terms .verse cite:last-child{margin-bottom:0}
+.terms .dua{text-align:center;color:var(--gold);font-weight:600;font-size:14px;margin:4px 0 10px}
 </style>
 </head>
 <body>
@@ -68,8 +90,51 @@ main{padding:0 max(18px,env(safe-area-inset-right,0px)) 40px max(18px,env(safe-a
       <div class="split"><span>عند العملاء: <b class="num">{{ m.deployed|num }}</b></span><span>متاح: <b class="num">{{ (m.capital - m.deployed)|num }}</b></span></div>
     </div>
   </div>
+  <div class="bell" id="bell" hidden>
+    <div class="ic"><svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg></div>
+    <div class="tx"><span id="bell-t">إشعار عند إضافة عميل جديد</span><small id="bell-s">يصلك تنبيه على جوالك بمبلغ العميل ونصيبك المتوقع من ربحه.</small></div>
+    <button type="button" id="bell-b">تفعيل</button>
+  </div>
+  {% if notices %}
+  <section class="feed"><h2>آخر التحديثات</h2><ul>
+    {% for n in notices %}<li><span>{{ n.text }}</span><time>{{ n.at }}</time></li>{% endfor %}
+  </ul></section>
+  {% endif %}
   {% include "_terms.html" %}
   <p class="note">الأرقام تُحدَّث تلقائيًا مع كل عملية.</p>
 </div></main>
+<script>
+(()=>{
+  const T={{ token|tojson }},KEY={{ vapid|tojson }};
+  const box=document.getElementById('bell'),btn=document.getElementById('bell-b'),t=document.getElementById('bell-t'),sm=document.getElementById('bell-s');
+  const ios=/iP(hone|ad|od)/.test(navigator.userAgent),standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+  const ok='serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+  box.hidden=false;
+  if(!ok){
+    btn.hidden=true;
+    sm.textContent=ios&&!standalone?'على الآيفون: اضغط زر المشاركة ثم «إضافة إلى الشاشة الرئيسية»، وافتح الصفحة من الأيقونة، ثم فعّل الإشعارات.':'متصفحك لا يدعم الإشعارات، جرّب فتح الرابط في Chrome أو Safari.';
+    return;
+  }
+  const b64=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');s+='='.repeat((4-s.length%4)%4);return Uint8Array.from(atob(s),c=>c.charCodeAt(0));};
+  const api=(m,sub)=>fetch('/p/'+T+'/push',{method:m,headers:{'Content-Type':'application/json'},body:JSON.stringify(sub)});
+  let reg;
+  const show=on=>{btn.textContent=on?'إيقاف':'تفعيل';btn.classList.toggle('off',on);t.textContent=on?'الإشعارات مفعّلة ✓':'إشعار عند إضافة عميل جديد';};
+  navigator.serviceWorker.register('/sw.js',{scope:'/'}).then(async r=>{reg=r;const s=await r.pushManager.getSubscription();show(!!s);if(s)api('POST',s.toJSON());}).catch(()=>{box.hidden=true;});
+  btn.addEventListener('click',async()=>{
+    if(!reg)return;btn.disabled=true;
+    try{
+      const s=await reg.pushManager.getSubscription();
+      if(s){await api('DELETE',s.toJSON());await s.unsubscribe();show(false);}
+      else{
+        const perm=await Notification.requestPermission();
+        if(perm!=='granted'){sm.textContent='لم يُسمح بالإشعارات. فعّلها من إعدادات المتصفح ثم أعد المحاولة.';return;}
+        const n=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64(KEY)});
+        const r=await api('POST',n.toJSON());if(!r.ok)throw 0;show(true);
+      }
+    }catch(_){sm.textContent='تعذّر التفعيل، حاول مرة أخرى.';}
+    finally{btn.disabled=false;}
+  });
+})();
+</script>
 </body>
 </html>

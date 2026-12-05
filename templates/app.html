@@ -20,7 +20,7 @@
 <link rel="apple-touch-icon" href="{{ url_for('static', filename='logo.svg') }}">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@600;700&display=swap">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=12">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=13">
 </head>
 <body data-role="{{ role }}">
 <div class="band gut"><div class="band-in">
@@ -87,7 +87,7 @@
         <tfoot><tr><td></td><td>المجموع</td><td class="num" id="p-cap">0</td><td class="num" id="p-pct">0</td><td class="num" id="p-pshare">0</td><td class="num" id="p-pcoll">0</td><td></td><td></td><td></td></tr></tfoot>
       </table>
     </div>
-    <p class="note">«رابط صفحته» يفتح للشريك صفحة خاصة برأس ماله ونسبته ونصيبه، بدون اسم مستخدم ولا كلمة مرور. لا ترسله إلا للشريك نفسه، وإذا وصل لغيره اضغط «تجديد» فيتوقف الرابط القديم. رؤوس الأموال مجموعة في صندوق واحد، والعملاء يُعطَون منه. نصيب كل شريك من الربح حسب نسبته من مجموع رأس المال. «إنشاء دخول» يعطي الشريك اسم مستخدم وكلمة مرور، فيطّلع على رأس ماله ونسبته ونصيبه فقط.</p>
+    <p class="note">«رابط صفحته» يفتح للشريك صفحة خاصة برأس ماله ونسبته ونصيبه، بدون اسم مستخدم ولا كلمة مرور. لا ترسله إلا للشريك نفسه، وإذا وصل لغيره اضغط «تجديد» فيتوقف الرابط القديم. رؤوس الأموال مجموعة في صندوق واحد، والعملاء يُعطَون منه. نصيب كل شريك من الربح حسب نسبته من مجموع رأس المال. علامة 🔔 تعني أن الشريك فعّل الإشعارات على جهازه، فيصله تنبيه كلما أضفت عميلًا جديدًا. «إنشاء دخول» يعطي الشريك اسم مستخدم وكلمة مرور، فيطّلع على رأس ماله ونسبته ونصيبه فقط.</p>
   </section>
 
   <section class="view" id="v-partner" hidden>
@@ -183,6 +183,6 @@
 </div>
 
 <input type="file" id="file" accept="image/*,application/pdf" hidden>
-<script src="{{ url_for('static', filename='app.js') }}?v=12"></script>
+<script src="{{ url_for('static', filename='app.js') }}?v=13"></script>
 </body>
 </html>

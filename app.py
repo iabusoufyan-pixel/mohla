@@ -8,12 +8,13 @@ import json
 import re
 import os
 import secrets
+import threading
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from functools import wraps
 
-from flask import (Flask, Response, abort, jsonify, redirect, render_template, request,
-                   session, url_for)
+from flask import (Flask, Response, abort, current_app, jsonify, redirect, render_template,
+                   request, session, url_for)
 from flask_sqlalchemy import SQLAlchemy
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -72,6 +73,23 @@ class Setting(db.Model):
     value = db.Column(db.Text)
 
 
+class PushSub(db.Model):
+    """اشتراك جهاز شريك في الإشعارات."""
+    id = db.Column(db.Integer, primary_key=True)
+    partner_id = db.Column(db.Integer, db.ForeignKey("partner.id"), nullable=False, index=True)
+    endpoint = db.Column(db.String(700), unique=True, nullable=False)
+    p256dh = db.Column(db.String(200), nullable=False)
+    auth = db.Column(db.String(100), nullable=False)
+
+
+class Notice(db.Model):
+    """آخر التحديثات التي تظهر للشركاء (بلا أسماء عملاء)."""
+    id = db.Column(db.Integer, primary_key=True)
+    at = db.Column(db.String(16), nullable=False)  # YYYY-MM-DD HH:MM بتوقيت السعودية
+    amount = db.Column(db.Float, nullable=True)
+    text = db.Column(db.String(300), default="")
+
+
 def get_rate():
     s = db.session.get(Setting, "rate")
     try:
@@ -96,6 +114,81 @@ def due_of(taken, rate):
     if taken is None:
         return None
     return round(taken * (1 + rate / 100), 2)
+
+
+# ---------------------------------------------------------------- notifications
+KSA = timezone(timedelta(hours=3))
+
+
+def _b64url(b):
+    import base64
+    return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
+
+
+def vapid_keys():
+    """مفاتيح VAPID للإشعارات: تُنشأ مرة واحدة وتُحفظ في القاعدة."""
+    pem, pub = db.session.get(Setting, "vapid_private"), db.session.get(Setting, "vapid_public")
+    if pem and pub:
+        return pem.value, pub.value
+    from cryptography.hazmat.primitives import serialization
+    from py_vapid import Vapid02
+    v = Vapid02()
+    v.generate_keys()
+    raw = v.public_key.public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+    try:
+        db.session.add(Setting(key="vapid_private", value=v.private_pem().decode()))
+        db.session.add(Setting(key="vapid_public", value=_b64url(raw)))
+        db.session.commit()
+    except Exception:  # عامل آخر سبقنا بإنشائها
+        db.session.rollback()
+    return db.session.get(Setting, "vapid_private").value, db.session.get(Setting, "vapid_public").value
+
+
+def _send_pushes(app, jobs, claims_sub):
+    """يرسل الإشعارات في الخلفية ويحذف الاشتراكات المنتهية."""
+    from py_vapid import Vapid02
+    from pywebpush import WebPushException, webpush
+    with app.app_context():
+        pem, _ = vapid_keys()
+        key = Vapid02.from_pem(pem.encode())
+        dead = []
+        for sub_id, info, payload in jobs:
+            try:
+                webpush(info, json.dumps(payload, ensure_ascii=False), vapid_private_key=key,
+                        vapid_claims={"sub": claims_sub}, ttl=86400, timeout=10)
+            except WebPushException as e:
+                if e.response is not None and e.response.status_code in (404, 410):
+                    dead.append(sub_id)
+                else:
+                    app.logger.warning("push failed: %s", e)
+            except Exception as e:  # لا يُسقط شيئًا
+                app.logger.warning("push error: %s", e)
+        if dead:
+            PushSub.query.filter(PushSub.id.in_(dead)).delete(synchronize_session=False)
+            db.session.commit()
+
+
+def notify_new_client(amount):
+    """عند إضافة عميل جديد: يسجّل تحديثًا ويُشعر كل شريك بنصيبه المتوقع من ربحه."""
+    if not amount:
+        return
+    rate, share = get_rate(), get_share()
+    total = db.session.query(db.func.coalesce(db.func.sum(Partner.capital), 0)).scalar() or 0
+    profit = amount * rate / 100
+    db.session.add(Notice(at=datetime.now(KSA).strftime("%Y-%m-%d %H:%M"), amount=amount,
+                          text=f"عميل جديد في الصندوق بمبلغ {amount:,.0f} ريال"))
+    db.session.commit()
+    caps = {p.id: (p.capital or 0, p.view_token) for p in Partner.query.all()}
+    jobs = []
+    for s in PushSub.query.all():
+        cap, tok = caps.get(s.partner_id, (0, None))
+        mine = profit * share / 100 * (cap / total) if total else 0
+        body = f"بمبلغ {amount:,.0f} ريال، ونصيبك المتوقع من ربحه {mine:,.2f} ريال"
+        jobs.append((s.id, {"endpoint": s.endpoint, "keys": {"p256dh": s.p256dh, "auth": s.auth}},
+                     {"title": "عميل جديد في الصندوق", "body": body, "url": f"/p/{tok}" if tok else "/"}))
+    if jobs:
+        threading.Thread(target=_send_pushes, daemon=True,
+                         args=(current_app._get_current_object(), jobs, request.host_url.rstrip("/"))).start()
 
 
 # ---------------------------------------------------------------- app
@@ -352,11 +445,13 @@ def register(app):
             partners = Partner.query.all()
             partners.sort(key=lambda p: (-(p.capital or 0), p.order or 0, p.id))  # الأعلى رأس مال أولًا
             accounts = {x.partner_id: x.username for x in User.query.filter(User.partner_id.isnot(None))}
+            subs = dict(db.session.query(PushSub.partner_id, db.func.count(PushSub.id)).group_by(PushSub.partner_id).all())
             clients = [client_json(c) for c in Client.query.filter(Client.partner_id.is_(None)).order_by(Client.slot)]
             return jsonify(role="admin", username=u.username, rate=get_rate(), share=share,
                            total_capital=total, pool=ps, clients=clients,
                            partners=[{"id": p.id, "name": p.name or "", "capital": p.capital, "order": p.order,
-                                      "account": accounts.get(p.id), "link": p.view_token or ""} for p in partners])
+                                      "account": accounts.get(p.id), "link": p.view_token or "",
+                                      "notify": subs.get(p.id, 0)} for p in partners])
         # الشريك: يرى أرقامه هو فقط، محسوبة على نسبته من رأس المال
         p = db.session.get(Partner, u.partner_id) if u.partner_id else None
         if not p:
@@ -379,6 +474,7 @@ def register(app):
         p = db.session.get(Partner, pid) or abort(404)
         if request.method == "DELETE":
             User.query.filter_by(partner_id=pid, role="partner").delete()
+            PushSub.query.filter_by(partner_id=pid).delete()
             db.session.delete(p)
             db.session.commit()
             return jsonify(ok=True)
@@ -399,15 +495,65 @@ def register(app):
             db.session.commit()
         return jsonify(link=p.view_token)
 
-    @app.route("/p/<token>")
-    def partner_page(token):
+    def partner_by_token(token):
         if not token or len(token) < 16:
             abort(404)
-        p = Partner.query.filter_by(view_token=token).first() or abort(404)
-        resp = app.make_response(render_template("partner.html", m=partner_figures(p), rate=get_rate(), share=get_share()))
+        return Partner.query.filter_by(view_token=token).first() or abort(404)
+
+    @app.route("/p/<token>")
+    def partner_page(token):
+        p = partner_by_token(token)
+        notices = Notice.query.order_by(Notice.id.desc()).limit(6).all()
+        resp = app.make_response(render_template("partner.html", m=partner_figures(p), rate=get_rate(), share=get_share(),
+                                                 token=token, notices=notices, vapid=vapid_keys()[1]))
         resp.headers["X-Robots-Tag"] = "noindex, nofollow"
         resp.headers["Cache-Control"] = "no-store"
         resp.headers["Referrer-Policy"] = "no-referrer"
+        return resp
+
+    @app.route("/p/<token>/push", methods=["POST", "DELETE"])
+    def partner_push(token):
+        p = partner_by_token(token)
+        d = request.get_json(silent=True) or {}
+        ep = str(d.get("endpoint") or "")
+        if not ep.startswith("https://") or len(ep) > 700:
+            abort(400)
+        s = PushSub.query.filter_by(endpoint=ep).first()
+        if request.method == "DELETE":
+            if s and s.partner_id == p.id:
+                db.session.delete(s)
+                db.session.commit()
+            return jsonify(ok=True)
+        keys = d.get("keys") or {}
+        p256, auth = str(keys.get("p256dh") or ""), str(keys.get("auth") or "")
+        if not p256 or not auth or len(p256) > 200 or len(auth) > 100:
+            abort(400)
+        if PushSub.query.filter_by(partner_id=p.id).count() >= 10 and not s:
+            abort(429)
+        if not s:
+            s = PushSub(endpoint=ep)
+            db.session.add(s)
+        s.partner_id, s.p256dh, s.auth = p.id, p256, auth
+        db.session.commit()
+        return jsonify(ok=True)
+
+    @app.route("/p/<token>/manifest.json")
+    def partner_manifest(token):
+        p = partner_by_token(token)
+        m = {"name": "سعة الشمال", "short_name": "سعة الشمال", "start_url": f"/p/{token}", "scope": "/",
+             "display": "standalone", "dir": "rtl", "lang": "ar", "background_color": "#14213d",
+             "theme_color": "#14213d",
+             "icons": [{"src": url_for("static", filename="icon-192.png"), "sizes": "192x192", "type": "image/png"},
+                       {"src": url_for("static", filename="icon-512.png"), "sizes": "512x512", "type": "image/png"}]}
+        resp = Response(json.dumps(m, ensure_ascii=False), mimetype="application/manifest+json")
+        resp.headers["Cache-Control"] = "no-store"
+        return resp
+
+    @app.route("/sw.js")
+    def service_worker():
+        resp = app.send_static_file("sw.js")
+        resp.headers["Cache-Control"] = "no-cache"
+        resp.headers["Service-Worker-Allowed"] = "/"
         return resp
 
     @app.route("/api/partner/<int:pid>/account", methods=["POST", "DELETE"])
@@ -461,12 +607,16 @@ def register(app):
             c.paid = bool(d["paid"])
         if "due_date" in d:
             c.due_date = date_str(d["due_date"])
+        fresh = False
         if "taken" in d:
+            fresh = not c.taken and bool(num(d["taken"]))
             c.taken = num(d["taken"])
             r = get_rate()
             c.rate = r if c.taken is not None else None
             c.due = due_of(c.taken, r)
         db.session.commit()
+        if fresh:
+            notify_new_client(c.taken)
         return jsonify(client_json(c))
 
     @app.route("/api/client", methods=["POST"])
@@ -482,6 +632,7 @@ def register(app):
             c.due = due_of(c.taken, c.rate)
         db.session.add(c)
         db.session.commit()
+        notify_new_client(c.taken)
         return jsonify(client_json(c))
 
     @app.route("/api/client/<int:slot>/bond", methods=["POST"])

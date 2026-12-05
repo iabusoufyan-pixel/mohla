@@ -7,9 +7,10 @@
   const fmt=n=>(Math.round((+n||0)*100)/100).toLocaleString('en-US');
   const setStatus=(t,err)=>{const s=$('status');s.textContent=t;s.classList.toggle('err',!!err)};
   const MIN_CLIENTS=20, PRESETS=[10,20,30];
+  const current='pool';  // صندوق واحد مشترك
 
-  let S={rate:14,share:50,partners:[],clients:{}};   // server state
-  let current=null, tab=null, extra=0, loaded=false, scopeRoute=undefined;
+  let S={rate:30,share:50,totalCap:0,partners:[],clients:[],me:null};
+  let tab=null, extra=0, loaded=false;
 
   /* ---------- api ---------- */
   async function api(method,url,body){
@@ -25,9 +26,10 @@
   async function load(){
     try{
       const j=await api('GET','/api/state');
-      S={rate:j.rate,share:j.share??50,totalCap:+j.total_capital||0,partners:j.partners,clients:j.clients||{}};sortPartners();
-      if(!loaded){loaded=true;setStatus('البيانات محدّثة')}
-      route();
+      S={rate:j.rate??30,share:j.share??50,totalCap:+j.total_capital||0,partners:j.partners||[],clients:j.clients||[],me:j.me||null};
+      sortPartners();
+      if(!loaded){loaded=true;setStatus(!ADMIN&&!S.me?'لم يُربط حسابك بشريك بعد. تواصل مع صاحب الدفتر.':'البيانات محدّثة',!ADMIN&&!S.me)}
+      refresh();
     }catch(e){if(e.message!=='login')setStatus('تعذّر تحميل البيانات، تأكد من الاتصال',true)}
   }
   const queue=new Map();
@@ -39,15 +41,16 @@
 
   /* ---------- helpers ---------- */
   function sortPartners(){S.partners.sort((a,b)=>(+b.capital||0)-(+a.capital||0)||(a.order||0)-(b.order||0)||a.id-b.id)}
-  const partner=id=>S.partners.find(p=>String(p.id)===String(id));
-  const clientsOf=id=>S.clients[String(id)]||[];
-  const clientAt=(id,slot)=>clientsOf(id).find(c=>c.slot===slot);
-  const pctOf=cap=>S.totalCap?Math.round(cap/S.totalCap*1000)/10:0;
-  function stats(id){
-    let taken=0,due=0,paid=0,n=0;
-    for(const c of clientsOf(id)){if(c.name||c.taken||c.due)n++;taken+=+c.taken||0;due+=+c.due||0;if(c.paid)paid+=+c.due||0}
-    const cap=+(partner(id)||{}).capital||0;
-    return {cap,spent:taken,left:cap-taken,due,profit:due-taken,paid,n};
+  const sumCap=()=>S.partners.reduce((a,x)=>a+(+x.capital||0),0);
+  const clientsOf=()=>S.clients;
+  const clientAt=(_,slot)=>S.clients.find(c=>c.slot===slot);
+  const pctOf=cap=>S.totalCap?cap/S.totalCap:0;
+  const pctTxt=cap=>Math.round(pctOf(cap)*1000)/10+'٪';
+  function pool(){
+    let taken=0,due=0,paid=0,paidTaken=0,out=0,n=0;
+    for(const c of S.clients){if(!(c.name||c.taken||c.due))continue;n++;const t=+c.taken||0,d=+c.due||0;taken+=t;due+=d;
+      if(c.paid){paid+=d;paidTaken+=t}else out+=t}
+    return {n,taken,due,paid,profit:due-taken,collected:paid-paidTaken,out};
   }
   function waLink(phone){
     let d=String(phone||'').replace(/\D/g,'');if(!d) return '';
@@ -64,17 +67,6 @@
   }
   function setVal(i,v){if(document.activeElement!==i) i.value=v??''}
   const td=x=>{const c=document.createElement('td');if(x)c.append(x);return c};
-  function showTiles(t){
-    $('s-cap').textContent=fmt(t.cap);$('s-pct-row').hidden=!current;$('s-pct').textContent=pctOf(t.cap)+'٪';$('s-spent').textContent=fmt(t.spent);$('s-left').textContent=fmt(t.left);
-    const ps=Math.round(t.profit*S.share)/100;
-    $('s-pshare-k').textContent=(current?'نصيب الشريك':'نصيب الشركاء')+' ('+S.share+'٪)';$('s-pshare').textContent=fmt(ps);
-    $('s-oshare-k').textContent='نصيب التشغيل ('+(100-S.share)+'٪)';$('s-oshare').textContent=fmt(t.profit-ps);
-    $('s-oshare').parentElement.hidden=!ADMIN;$('s-profit').parentElement.hidden=!ADMIN;if(!ADMIN)$('s-pshare-k').textContent='نصيبك من الربح';
-    $('s-due').textContent=fmt(t.due);$('s-profit').textContent=fmt(t.profit);$('s-paid').textContent=fmt(t.paid);
-    $('s-left').style.color=t.left<0?'var(--bad)':'';
-    $('hb').innerHTML='';$('hb').append(fmt(t.left));const c=document.createElement('span');c.className='cur';c.textContent='ريال';$('hb').append(c);
-    $('hb').classList.toggle('neg',t.left<0);$('sum-pill').textContent=t.n+' عميل';
-  }
   function armed(btn,label,confirmLabel,fn){
     let on=false;
     btn.addEventListener('click',()=>{
@@ -83,15 +75,63 @@
     });
   }
 
-  /* ---------- home: partners ---------- */
+  /* ---------- summary ---------- */
+  function rows(list){
+    const box=$('sum-rows');box.replaceChildren();
+    for(const [k,v,cls,kind] of list){
+      const r=document.createElement('div');r.className='row'+(kind?' '+kind:'');
+      const a=document.createElement('span');a.className='k';a.textContent=k;
+      const b=document.createElement('span');b.className='val num'+(cls?' '+cls:'');b.textContent=v;
+      r.append(a,b);box.append(r);
+    }
+  }
+  function header(label,val){
+    document.querySelector('.bal span').textContent=label;
+    const hb=$('hb');hb.replaceChildren(fmt(val));const c=document.createElement('span');c.className='cur';c.textContent='ريال';hb.append(c);
+    hb.classList.toggle('neg',val<0);
+  }
+  function renderSummary(){
+    if(ADMIN){
+      const p=pool();const ps=Math.round(p.profit*S.share)/100;
+      $('sum-title').textContent='كشف حساب الصندوق';$('sum-pill').textContent=p.n+' عميل';
+      rows([
+        ['مجموع رؤوس الأموال',fmt(S.totalCap)],
+        ['عند العملاء حاليًا (لم يُسدَّد)',fmt(p.out),'bad'],
+        ['المطلوب من العملاء',fmt(p.due),'gold'],
+        ['الربح المتوقع',fmt(p.profit),'good'],
+        ['نصيب الشركاء ('+S.share+'٪)',fmt(ps),'good','sub'],
+        ['نصيب التشغيل ('+(100-S.share)+'٪)',fmt(p.profit-ps),'','sub'],
+        ['المسدَّد حتى الآن',fmt(p.paid)],
+        ['منه ربح محصّل',fmt(p.collected),'good','sub'],
+        ['المتاح في الصندوق من رأس المال',fmt(S.totalCap-p.out),'','total'],
+      ]);
+      header('المتاح في الصندوق',S.totalCap-p.out);
+    }else{
+      const m=S.me;if(!m){rows([]);return}
+      $('title').firstChild.textContent=(m.name||'صفحتي')+' ';$('subtitle').textContent='رأس مالك ونصيبك في مهلة';
+      $('sum-title').textContent='كشف حسابك';$('sum-pill').textContent='نسبتك '+m.pct+'٪';
+      rows([
+        ['رأس مالك',fmt(m.capital)],
+        ['نسبتك من مجموع رأس المال',m.pct+'٪','gold'],
+        ['المصروف من رأس مالك حاليًا',fmt(m.deployed),'bad'],
+        ['المتاح من رأس مالك',fmt(m.capital-m.deployed)],
+        ['نصيبك من الربح المتوقع',fmt(m.share_expected),'good'],
+        ['نصيبك من الربح المحصّل',fmt(m.share_collected),'good','total'],
+      ]);
+      header('نصيبك من الربح المتوقع',m.share_expected);
+    }
+  }
+
+  /* ---------- partners ---------- */
   function renderHome(){
-    const tb=$('partners');tb.replaceChildren();
-    if(!S.partners.length){const tr=document.createElement('tr');const c=td();c.colSpan=10;c.className='empty';c.textContent='لا يوجد شركاء بعد. اضغط «إضافة شريك».';tr.append(c);tb.append(tr)}
+    const tb=$('partners');tb.replaceChildren();const p0=pool();
+    const exp=c=>Math.round(p0.profit*S.share/100*pctOf(+c||0)*100)/100;
+    const col=c=>Math.round(p0.collected*S.share/100*pctOf(+c||0)*100)/100;
+    if(!S.partners.length){const tr=document.createElement('tr');const c=td();c.colSpan=8;c.className='empty';c.textContent='لا يوجد شركاء بعد. اضغط «إضافة شريك».';tr.append(c);tb.append(tr)}
     S.partners.forEach((p,k)=>{
       const tr=document.createElement('tr');
-      const up=(f,v)=>{p[f]=v;if(f==='capital'){sortPartners();S.totalCap=S.partners.reduce((a,x)=>a+(+x.capital||0),0)}run('p'+p.id,()=>api('PUT','/api/partner/'+p.id,{[f]:v}));refresh()};
+      const up=(f,v)=>{p[f]=v;if(f==='capital'){sortPartners();S.totalCap=sumCap()}run('p'+p.id,()=>api('PUT','/api/partner/'+p.id,{[f]:v}));refresh()};
       const idx=td();idx.className='idx';idx.textContent=k+1;
-      const t=stats(p.id);
       const cell=(v,cls)=>{const c=td();c.className='num calc'+(cls?' '+cls:'');c.textContent=v;return c};
       const acct=td();const ab=document.createElement('div');ab.className='acct';
       if(p.account){const u=document.createElement('span');u.className='u';u.textContent=p.account;ab.append(u)}
@@ -100,39 +140,34 @@
       if(p.account){const rm=document.createElement('button');rm.type='button';rm.className='del';rm.style.fontSize='12px';rm.textContent='إيقاف';
         armed(rm,'إيقاف','تأكيد؟',()=>run('a'+p.id,()=>api('DELETE','/api/partner/'+p.id+'/account')).then(load));ab.append(rm)}
       acct.append(ab);
-      const open=document.createElement('a');open.className='btn open';open.href='#p'+p.id;open.textContent='فتح صفحته';
       const del=document.createElement('button');del.type='button';del.className='del';del.setAttribute('aria-label','حذف الشريك');del.textContent='✕';
-      armed(del,'✕','تأكيد حذف الشريك وعملائه',()=>run('p'+p.id,()=>api('DELETE','/api/partner/'+p.id)).then(load));
-      const act=td();const ai=document.createElement('div');ai.style.cssText='display:flex;gap:6px;align-items:center';ai.append(open,del);act.append(ai);
+      armed(del,'✕','تأكيد حذف الشريك',()=>run('p'+p.id,()=>api('DELETE','/api/partner/'+p.id)).then(load));
       tr.append(idx,td(field('w-name','text',p.name,'اسم الشريك',v=>up('name',v))),td(field('w-money','number',p.capital,'0',v=>up('capital',v))),
-        cell(pctOf(+p.capital||0)+'٪','gold'),cell(fmt(t.spent)),cell(fmt(t.left),t.left<0?'neg':''),cell(t.n),cell(fmt(t.due)),cell(fmt(t.profit)),cell(fmt(Math.round(t.profit*S.share)/100),'pos'),acct,act);
+        cell(pctTxt(+p.capital||0)),cell(fmt(exp(p.capital)),'pos'),cell(fmt(col(p.capital))),acct,td(del));
       tb.append(tr);
     });
-    const all={cap:0,spent:0,left:0,due:0,profit:0,paid:0,n:0};
-    for(const p of S.partners){const t=stats(p.id);for(const k in all) all[k]+=t[k]}
-    $('p-cap').textContent=fmt(all.cap);$('p-pct').textContent=(all.cap?100:0)+'٪';$('p-spent').textContent=fmt(all.spent);$('p-left').textContent=fmt(all.left);
-    $('p-n').textContent=all.n;$('p-due').textContent=fmt(all.due);$('p-profit').textContent=fmt(all.profit);$('p-pshare').textContent=fmt(Math.round(all.profit*S.share)/100);$('th-share').textContent='نصيب الشريك '+S.share+'٪';
-    showTiles(all);
+    $('p-cap').textContent=fmt(S.totalCap);$('p-pct').textContent=(S.totalCap?100:0)+'٪';
+    $('p-pshare').textContent=fmt(Math.round(p0.profit*S.share)/100);$('p-pcoll').textContent=fmt(Math.round(p0.collected*S.share)/100);
+    $('th-share').textContent='نصيبه من الربح المتوقع ('+S.share+'٪)';
   }
   $('add-partner').addEventListener('click',()=>run('new',()=>api('POST','/api/partner',{name:''})).then(load));
 
-  /* ---------- partner page: clients ---------- */
+  /* ---------- clients (الصندوق) ---------- */
   let cRows=new Map();
-  function slotCount(id){
-    const m=Math.max(0,...clientsOf(id).map(c=>c.slot));
+  function slotCount(){
+    const m=Math.max(0,...S.clients.map(c=>c.slot));
     return Math.max(MIN_CLIENTS,m)+extra;
   }
   let pendingSlot=null;
   $('file').addEventListener('change',async e=>{
     const f=e.target.files[0];e.target.value='';if(!f||pendingSlot==null) return;
-    const slot=pendingSlot,pid=current;pendingSlot=null;
+    const slot=pendingSlot;pendingSlot=null;
     const fd=new FormData();fd.append('file',f);
     setStatus('جارٍ رفع السند…');
-    try{const c=await run('c'+pid+'-'+slot,()=>api('POST','/api/client/'+pid+'/'+slot+'/bond',fd));putClient(pid,c);refresh()}catch(e){}
+    try{const c=await run('c'+slot,()=>api('POST','/api/client/'+slot+'/bond',fd));putClient(c);refresh()}catch(e){}
   });
-  function putClient(pid,c){
-    const list=S.clients[String(pid)]||(S.clients[String(pid)]=[]);
-    const i=list.findIndex(x=>x.slot===c.slot);if(i>=0)list[i]=c;else list.push(c);
+  function putClient(c){
+    const i=S.clients.findIndex(x=>x.slot===c.slot);if(i>=0)S.clients[i]=c;else S.clients.push(c);
   }
   function bondCell(slot,d){
     const wrap=document.createElement('div');wrap.className='bond';
@@ -141,34 +176,25 @@
       if((d.bondType||'').includes('pdf')){const a=document.createElement('a');a.className='pdf';a.href=src;a.target='_blank';a.rel='noopener';a.textContent='PDF';wrap.append(a)}
       else{const img=document.createElement('img');img.src=src;img.alt='صورة السند';img.loading='lazy';img.addEventListener('click',()=>openLight(src));wrap.append(img)}
     }
-    if(ADMIN){const b=document.createElement('button');b.type='button';b.textContent=d&&d.bond?'تغيير':'رفع السند';
-      b.addEventListener('click',()=>{pendingSlot=slot;$('file').click()});wrap.append(b)}
-    else if(!(d&&d.bond)) wrap.append(Object.assign(document.createElement('span'),{className:'note',textContent:'—'}));
+    const b=document.createElement('button');b.type='button';b.textContent=d&&d.bond?'تغيير':'رفع السند';
+    b.addEventListener('click',()=>{pendingSlot=slot;$('file').click()});wrap.append(b);
     return wrap;
   }
-  function renderPartner(){
-    const pid=current;const p=partner(pid);if(!p) return;
-    $('title').firstChild.textContent=(p.name||(ADMIN?'شريك':'صفحتي'))+' ';
-    $('subtitle').textContent=ADMIN?'صفحة الشريك وعملاؤه':'رأس مالك وعملاؤك في مهلة';
-    setVal($('cap-input'),p.capital);$('cap-input').disabled=!ADMIN;
-    $('add-client').hidden=!ADMIN;
-    $('rate-chip2').textContent=ADMIN?'نسبة الربح '+S.rate+'٪':'';
-    $('clients-note').hidden=!ADMIN;$('th-cprofit').textContent=ADMIN?'الربح':'ربحك';
+  function renderClients(){
+    $('rate-chip2').textContent='نسبة الربح '+S.rate+'٪';
     const tb=$('clients');
-    const slots=ADMIN?Array.from({length:slotCount(pid)},(_,i)=>i+1):clientsOf(pid).filter(c=>c.name||c.taken||c.due).map(c=>c.slot);
+    const slots=Array.from({length:slotCount()},(_,i)=>i+1);
     const want=new Set(slots);
     for(const [s,r] of cRows) if(!want.has(s)){r.tr.remove();cRows.delete(s)}
-    if(!slots.length&&!tb.querySelector('.empty')){const tr=document.createElement('tr');const c=td();c.colSpan=9;c.className='empty';c.textContent='لا يوجد عملاء مسجّلون بعد.';tr.append(c);tb.replaceChildren(tr)}
-    if(slots.length){const e=tb.querySelector('.empty');if(e)e.parentElement.remove()}
     slots.forEach((slot,k)=>{
-      const d=clientAt(pid,slot)||{};let r=cRows.get(slot);
+      const d=clientAt(0,slot)||{};let r=cRows.get(slot);
       if(!r){
         const tr=document.createElement('tr');
         const up=(f,v)=>{
-          const c={...(clientAt(pid,slot)||{slot}),[f]:v};
+          const c={...(clientAt(0,slot)||{slot}),[f]:v};
           if(f==='taken'){c.rate=v==null?null:S.rate;c.due=v==null?null:Math.round(v*(1+S.rate/100)*100)/100}
-          putClient(pid,c);updateRow(slot);refresh();
-          run('c'+pid+'-'+slot,()=>api('PUT','/api/client/'+pid+'/'+slot,{[f]:v})).then(x=>{putClient(pid,x);updateRow(slot)}).catch(()=>{});
+          putClient(c);updateRow(slot);refresh();
+          run('c'+slot,()=>api('PUT','/api/client/'+slot,{[f]:v})).then(x=>{putClient(x);updateRow(slot)}).catch(()=>{});
         };
         r={tr,name:field('w-name','text',d.name,'اسم العميل',v=>up('name',v)),nid:field('w-id','text',d.nid,'رقم الهوية',v=>up('nid',v)),
            bond:document.createElement('td'),taken:field('w-money','number',d.taken,'0',v=>up('taken',v)),due:field('w-money auto','number',d.due,'تلقائي',()=>{}),
@@ -177,7 +203,7 @@
         r.nid.inputMode='numeric';r.nid.style.direction='ltr';r.nid.style.textAlign='right';
         r.phone.style.direction='ltr';r.phone.style.textAlign='right';r.profit.className='num calc';
         r.wa.className='btn wa';r.wa.target='_blank';r.wa.rel='noopener';r.wa.textContent='واتساب';r.wa.title='فتح محادثة العميل في واتساب';
-        r.paid.type='checkbox';r.paid.className='paid';r.paid.setAttribute('aria-label','تم السداد');r.paid.disabled=!ADMIN;r.paid.addEventListener('change',()=>up('paid',r.paid.checked));
+        r.paid.type='checkbox';r.paid.className='paid';r.paid.setAttribute('aria-label','تم السداد');r.paid.addEventListener('change',()=>up('paid',r.paid.checked));
         r.idx.className='idx';
         const ph=document.createElement('div');ph.className='phone';ph.append(r.phone,r.wa);
         const paidTd=td(r.paid);paidTd.className='keep';
@@ -185,32 +211,26 @@
         cRows.set(slot,r);
       }
       if(tb.children[k]!==r.tr) tb.insertBefore(r.tr,tb.children[k]||null);
-      r.idx.textContent=ADMIN?slot:k+1;
+      r.idx.textContent=slot;
       setVal(r.name,d.name);setVal(r.nid,d.nid);setVal(r.taken,d.taken);setVal(r.due,d.due);setVal(r.phone,d.phone);r.paid.checked=!!d.paid;
       const bk=(d.bond||'')+'';if(r.bond.dataset.k!==bk){r.bond.dataset.k=bk;r.bond.replaceChildren(bondCell(slot,d))}
       updateRow(slot);
     });
-    showTiles(stats(pid));
-    let taken=0,due=0,paid=0;for(const c of clientsOf(pid)){taken+=+c.taken||0;due+=+c.due||0;if(c.paid)paid+=+c.due||0}
-    $('c-taken').textContent=fmt(taken);$('c-due').textContent=fmt(due);$('c-profit').textContent=fmt(ADMIN?due-taken:Math.round((due-taken)*S.share)/100);$('c-paid').textContent=fmt(paid);
+    let taken=0,due=0,paid=0;for(const c of S.clients){taken+=+c.taken||0;due+=+c.due||0;if(c.paid)paid+=+c.due||0}
+    $('c-taken').textContent=fmt(taken);$('c-due').textContent=fmt(due);$('c-profit').textContent=fmt(due-taken);$('c-paid').textContent=fmt(paid);
   }
   function updateRow(slot){
-    const r=cRows.get(slot);if(!r) return;const d=clientAt(current,slot)||{};
+    const r=cRows.get(slot);if(!r) return;const d=clientAt(0,slot)||{};
     const has=d.taken!=null&&d.due!=null;const p=(+d.due||0)-(+d.taken||0);
     setVal(r.due,d.due);
-    const pv=ADMIN?p:Math.round(p*S.share)/100;
-    r.profit.textContent=has?fmt(pv):'';r.profit.classList.toggle('pos',has&&p>0);r.profit.classList.toggle('neg',has&&p<0);
-    const link=ADMIN?waLink(d.phone):'';r.wa.hidden=!ADMIN;
+    r.profit.textContent=has?fmt(p):'';r.profit.classList.toggle('pos',has&&p>0);r.profit.classList.toggle('neg',has&&p<0);
+    const link=waLink(d.phone);
     if(link){r.wa.href=link;r.wa.removeAttribute('aria-disabled')}else{r.wa.removeAttribute('href');r.wa.setAttribute('aria-disabled','true')}
     r.tr.classList.toggle('is-paid',!!d.paid);
   }
-  $('cap-input').addEventListener('change',()=>{
-    const p=partner(current);if(!p||!ADMIN) return;const v=$('cap-input').value===''?null:+$('cap-input').value;
-    p.capital=v;sortPartners();S.totalCap=S.partners.reduce((a,x)=>a+(+x.capital||0),0);run('p'+p.id,()=>api('PUT','/api/partner/'+p.id,{capital:v}));refresh();
-  });
-  $('add-client').addEventListener('click',()=>{extra++;renderPartner();const r=cRows.get(slotCount(current));if(r)setTimeout(()=>r.name.focus(),0)});
+  $('add-client').addEventListener('click',()=>{extra++;renderClients();const r=cRows.get(slotCount());if(r)setTimeout(()=>r.name.focus(),0)});
 
-  /* ---------- rate ---------- */
+  /* ---------- rate & share ---------- */
   function drawPresets(box,active,onPick,extraV){
     const vals=PRESETS.concat(extraV!=null&&!PRESETS.includes(extraV)?[extraV]:[]);
     box.replaceChildren(...vals.map(v=>{const b=document.createElement('button');b.type='button';b.textContent=v+'٪';
@@ -219,62 +239,12 @@
   function setRate(v){S.rate=v;run('rate',()=>api('PUT','/api/rate',{rate:v}));refresh()}
   $('rate-input').addEventListener('change',()=>{const v=$('rate-input').value;if(v===''||!(+v>=0)){setVal($('rate-input'),S.rate);return}setRate(+v)});
   armed($('apply-rate'),'تعميم النسبة','تأكيد إعادة الحساب',()=>{
-    const pid=$('apply-scope').value;const who=pid?((partner(pid)||{}).name||'الشريك'):'كل الشركاء';
-    run('apply',()=>api('POST','/api/rate/apply',pid?{partner_id:+pid}:{})).then(j=>{setStatus('تم تعميم '+j.rate+'٪ على '+j.changed+' عميل عند '+who);load()}).catch(()=>{});
+    run('apply',()=>api('POST','/api/rate/apply',{})).then(j=>{setStatus('تم تعميم '+j.rate+'٪ على '+j.changed+' عميل');load()}).catch(()=>{});
   });
-  function fillSelect(sel,withAll,keep){
-    const v=sel.value;
-    const opts=[];if(withAll)opts.push(['','كل الشركاء']);
-    for(const p of S.partners) opts.push([String(p.id),p.name||'شريك بدون اسم']);
-    const key=opts.map(o=>o.join(':')).join('|');
-    if(sel.dataset.k!==key){sel.dataset.k=key;sel.replaceChildren(...opts.map(([val,l])=>{const o=document.createElement('option');o.value=val;o.textContent=l;return o}))}
-    const want=keep!=null?String(keep):v;
-    if(opts.some(o=>o[0]===want)) sel.value=want;
-  }
-
-  /* ---------- all clients ---------- */
-  let allFilter='all';
-  function renderAll(){
-    const q=$('all-q').value.trim().toLowerCase();
-    const rows=[];
-    for(const p of S.partners) for(const c of clientsOf(p.id)){
-      if(!(c.name||c.taken||c.due||c.phone||c.nid)) continue;
-      if(allFilter==='paid'&&!c.paid) continue;
-      if(allFilter==='open'&&c.paid) continue;
-      if(q&&![c.name,c.nid,c.phone,p.name].some(x=>String(x||'').toLowerCase().includes(q))) continue;
-      rows.push([p,c]);
-    }
-    const tb=$('all-rows');tb.replaceChildren();
-    let taken=0,due=0;
-    rows.forEach(([p,c],k)=>{
-      taken+=+c.taken||0;due+=+c.due||0;
-      const tr=document.createElement('tr');if(c.paid)tr.className='is-paid';
-      const cell=(v,cls)=>{const t=td();if(cls)t.className=cls;if(v instanceof Node)t.append(v);else t.textContent=v??'';return t};
-      const pa=document.createElement('a');pa.href='#p'+p.id;pa.textContent=p.name||'شريك';
-      const has=c.taken!=null&&c.due!=null;
-      const ph=document.createElement('div');ph.className='phone';
-      const pn=document.createElement('span');pn.className='num';pn.textContent=c.phone||'—';ph.append(pn);
-      const wl=waLink(c.phone);if(wl){const a=document.createElement('a');a.className='btn wa';a.href=wl;a.target='_blank';a.rel='noopener';a.textContent='واتساب';ph.append(a)}
-      const st=document.createElement('span');st.className='pill'+(c.paid?' ok':'');st.textContent=c.paid?'مسدَّد':'متبقٍّ';
-      const nid=document.createElement('span');nid.className='num';nid.textContent=c.nid||'—';
-      const pc=cell(pa,'pn');pc.classList.add('keep');
-      tr.append(cell(k+1,'idx'),pc,cell(c.name||'—'),cell(nid),cell(bondView(c)),cell(c.taken!=null?fmt(c.taken):'—','num'),
-        cell(c.due!=null?fmt(c.due):'—','num calc'),cell(has?fmt(c.due-c.taken):'—','num calc'+(has&&c.due-c.taken>0?' pos':'')),cell(ph),cell(st,'keep'));
-      tb.append(tr);
-    });
-    if(!rows.length){const tr=document.createElement('tr');const c=td();c.colSpan=10;c.className='empty';c.textContent=q||allFilter!=='all'?'لا يوجد عملاء بهذا البحث.':'لا يوجد عملاء مسجّلون بعد.';tr.append(c);tb.append(tr)}
-    $('a-taken').textContent=fmt(taken);$('a-due').textContent=fmt(due);$('a-profit').textContent=fmt(due-taken);
-    $('all-count').textContent=rows.length+' عميل';
-  }
-  function bondView(c){
-    if(!c.bond) return '—';
-    const src='/bond/'+c.bond;
-    if((c.bondType||'').includes('pdf')){const a=document.createElement('a');a.className='pdf';a.href=src;a.target='_blank';a.rel='noopener';a.textContent='PDF';const w=document.createElement('div');w.className='bond';w.append(a);return w}
-    const img=document.createElement('img');img.src=src;img.alt='صورة السند';img.loading='lazy';img.addEventListener('click',()=>openLight(src));
-    const w=document.createElement('div');w.className='bond';w.append(img);return w;
-  }
-  $('all-q').addEventListener('input',renderAll);
-  for(const b of $('all-filter').children) b.addEventListener('click',()=>{allFilter=b.dataset.f;for(const x of $('all-filter').children)x.setAttribute('aria-pressed',String(x===b));renderAll()});
+  $('share-input').addEventListener('change',()=>{
+    const v=$('share-input').value;if(v===''||!(+v>=0&&+v<=100)){setVal($('share-input'),S.share);return}
+    S.share=+v;run('share',()=>api('PUT','/api/share',{share:+v}));refresh();
+  });
 
   /* ---------- new client ---------- */
   function newCalc(){
@@ -282,23 +252,18 @@
     const d=t==null?0:Math.round(t*(1+S.rate/100)*100)/100;
     $('n-due').textContent=fmt(d);$('n-profit').textContent=fmt(t==null?0:d-t);$('n-rate').textContent='نسبة الربح '+S.rate+'٪';
   }
-  function renderNew(){fillSelect($('n-partner'),false,$('n-partner').dataset.pref||null);delete $('n-partner').dataset.pref;newCalc()}
   $('n-taken').addEventListener('input',newCalc);
   $('new-form').addEventListener('submit',async e=>{
     e.preventDefault();$('n-err').textContent='';
-    const pid=$('n-partner').value;const name=$('n-name').value.trim();
-    if(!pid){$('n-err').textContent='اختر الشريك';return}
+    const name=$('n-name').value.trim();
     if(!name){$('n-err').textContent='اكتب اسم العميل';$('n-name').focus();return}
     const t=$('n-taken').value===''?null:+$('n-taken').value;
     const btn=$('n-save');btn.disabled=true;
     try{
-      const c=await run('new-'+pid,()=>api('POST','/api/client/'+pid,{name,nid:$('n-nid').value,phone:$('n-phone').value,taken:t}));
+      const c=await run('new',()=>api('POST','/api/client',{name,nid:$('n-nid').value,phone:$('n-phone').value,taken:t}));
       const f=$('n-bond').files[0];
-      if(f){const fd=new FormData();fd.append('file',f);try{await run('c'+pid+'-'+c.slot,()=>api('POST','/api/client/'+pid+'/'+c.slot+'/bond',fd))}catch(err){$('n-err').textContent='حُفظ العميل لكن تعذّر رفع السند: '+err.message}}
-      const pn=(partner(pid)||{}).name||'الشريك';
-      const txt=$('n-done-txt');txt.replaceChildren();
-      txt.append('أُضيف «'+name+'» إلى عملاء '+pn+(t!=null?' بمبلغ '+fmt(t)+'، والمطلوب '+fmt(c.due)+' ريال':'')+'. ');
-      const a=document.createElement('a');a.href='#p'+pid;a.textContent='فتح صفحة '+pn;a.style.color='var(--accent)';a.style.fontWeight='700';txt.append(a);
+      if(f){const fd=new FormData();fd.append('file',f);try{await run('c'+c.slot,()=>api('POST','/api/client/'+c.slot+'/bond',fd))}catch(err){$('n-err').textContent='حُفظ العميل لكن تعذّر رفع السند: '+err.message}}
+      $('n-done-txt').textContent='أُضيف «'+name+'» إلى العملاء'+(t!=null?' بمبلغ '+fmt(t)+'، والمطلوب '+fmt(c.due)+' ريال':'')+'.';
       $('n-done').hidden=false;
       for(const id of ['n-name','n-nid','n-phone','n-taken']) $(id).value='';$('n-bond').value='';newCalc();
       await load();
@@ -306,76 +271,49 @@
     btn.disabled=false;
   });
 
-  $('share-input').addEventListener('change',()=>{
-    const v=$('share-input').value;if(v===''||!(+v>=0&&+v<=100)){setVal($('share-input'),S.share);return}
-    S.share=+v;run('share',()=>api('PUT','/api/share',{share:+v}));refresh();
-  });
-
   /* ---------- pay ---------- */
   function renderPay(){
-    const list=$('pay-list');const items=[];let due=0,paid=0,cnt=0,done=0;
-    if(ADMIN&&!current){
-      for(const p of S.partners){
-        let d=0,pd=0,n=0,k=0;
-        for(const c of clientsOf(p.id)){if(!(+c.due))continue;n++;d+=+c.due;if(c.paid){k++;pd+=+c.due}}
-        due+=d;paid+=pd;cnt+=n;done+=k;
-        items.push({name:p.name||'شريك',side:fmt(pd)+' / '+fmt(d),sub:'سدّد '+k+' من '+n+' عملاء',ratio:d?pd/d:0,href:'#p'+p.id});
-      }
-    }else{
-      const rows=clientsOf(current).filter(c=>+c.due).sort((a,b)=>(!!a.paid)-(!!b.paid)||a.slot-b.slot);
-      for(const c of rows){cnt++;due+=+c.due;if(c.paid){done++;paid+=+c.due}items.push({name:c.name||'عميل',side:fmt(c.due),paid:!!c.paid,wa:c.paid||!ADMIN?'':waLink(c.phone)})}
+    const list=$('pay-list');let due=0,paid=0,cnt=0,done=0;
+    const rs=S.clients.filter(c=>+c.due).sort((a,b)=>(!!a.paid)-(!!b.paid)||a.slot-b.slot);
+    list.replaceChildren();
+    for(const c of rs){
+      cnt++;due+=+c.due;if(c.paid){done++;paid+=+c.due}
+      const el=document.createElement('div');el.className='pitem';
+      const n=document.createElement('span');n.className='n';n.textContent=c.name||'عميل';
+      const side=document.createElement('span');side.className='side';
+      const v=document.createElement('span');const vn=document.createElement('span');vn.className='num';vn.textContent=fmt(c.due);v.append(vn,' ريال');side.append(v);
+      const pl=document.createElement('span');pl.className='pill'+(c.paid?' ok':'');pl.textContent=c.paid?'مسدَّد':'متبقٍّ';side.append(pl);
+      const wl=c.paid?'':waLink(c.phone);if(wl){const a=document.createElement('a');a.className='btn wa';a.href=wl;a.target='_blank';a.rel='noopener';a.textContent='واتساب';side.append(a)}
+      el.append(n,side);list.append(el);
     }
+    if(!rs.length) list.append(Object.assign(document.createElement('p'),{className:'empty',textContent:'لا توجد مبالغ مطلوبة بعد.'}));
     $('pay-bar').style.width=(due?Math.round(paid/due*100):0)+'%';
     $('pay-txt').textContent='سدّد '+done+' من '+cnt;$('pay-left').textContent='المتبقي '+fmt(due-paid)+' ريال';
     $('pay-pill').textContent=fmt(paid)+' من '+fmt(due);
-    list.replaceChildren();
-    if(!items.length){list.append(Object.assign(document.createElement('p'),{className:'empty',textContent:'لا توجد مبالغ مطلوبة بعد.'}));return}
-    for(const it of items){
-      const el=document.createElement('div');el.className='pitem';
-      const n=document.createElement(it.href?'a':'span');n.className='n';n.textContent=it.name;if(it.href){n.href=it.href;n.style.color='var(--accent)';n.style.textDecoration='none'}
-      const side=document.createElement('span');side.className='side';
-      const v=document.createElement('span');const vn=document.createElement('span');vn.className='num';vn.textContent=it.side;v.append(vn,' ريال');side.append(v);
-      if('paid' in it){const pl=document.createElement('span');pl.className='pill'+(it.paid?' ok':'');pl.textContent=it.paid?'مسدَّد':'متبقٍّ';side.append(pl)}
-      if(it.wa){const a=document.createElement('a');a.className='btn wa';a.href=it.wa;a.target='_blank';a.rel='noopener';a.textContent='واتساب';side.append(a)}
-      el.append(n,side);
-      if(it.sub){const sb=document.createElement('span');sb.className='sub';sb.textContent=it.sub;const m=document.createElement('span');m.className='mini';const i=document.createElement('i');i.style.width=Math.round(it.ratio*100)+'%';m.append(i);el.append(sb,m)}
-      list.append(el);
-    }
   }
 
-  /* ---------- tabs / routing ---------- */
+  /* ---------- tabs ---------- */
   function tabsFor(){
-    if(ADMIN&&!current) return [['summary','الملخص'],['partners','الشركاء'],['all','كل العملاء'],['new','عميل جديد'],['pay','السداد']];
-    if(ADMIN) return [['summary','الملخص'],['clients','العملاء'],['new','عميل جديد'],['pay','السداد']];
-    return [['summary','الملخص'],['clients','العملاء'],['pay','السداد']];
+    if(ADMIN) return [['summary','الملخص'],['partners','الشركاء'],['clients','العملاء'],['new','عميل جديد'],['pay','السداد']];
+    return [['summary','الملخص']];
   }
   function applyTabs(){
-    const list=tabsFor();if(!list.some(t=>t[0]===tab)) tab=list[1][0];
+    const list=tabsFor();if(!list.some(t=>t[0]===tab)) tab=ADMIN?'partners':'summary';
     const box=$('tabs');const key=list.map(t=>t[0]).join();
-    if(box.dataset.k!==key){box.dataset.k=key;box.replaceChildren(...list.map(([k,l])=>{const b=document.createElement('button');b.type='button';b.className='tab';b.setAttribute('role','tab');b.dataset.tab=k;b.textContent=l;b.addEventListener('click',()=>{tab=k;if(k==='new'){$('n-done').hidden=true;if(current)$('n-partner').dataset.pref=current}refresh()});return b}))}
+    if(box.dataset.k!==key){box.dataset.k=key;box.replaceChildren(...list.map(([k,l])=>{const b=document.createElement('button');b.type='button';b.className='tab';b.setAttribute('role','tab');b.dataset.tab=k;b.textContent=l;b.addEventListener('click',()=>{tab=k;if(k==='new')$('n-done').hidden=true;refresh()});return b}))}
     for(const b of box.children) b.setAttribute('aria-selected',String(b.dataset.tab===tab));
-    $('v-summary').hidden=tab!=='summary';$('v-home').hidden=tab!=='partners';$('v-partner').hidden=tab!=='clients';$('v-pay').hidden=tab!=='pay';$('v-new').hidden=tab!=='new';$('v-all').hidden=tab!=='all';
+    $('v-summary').hidden=tab!=='summary';$('v-home').hidden=tab!=='partners';$('v-partner').hidden=tab!=='clients';$('v-pay').hidden=tab!=='pay';$('v-new').hidden=tab!=='new';
   }
   function refresh(){
-    applyTabs();
-    if(current) renderPartner(); else renderHome();
-    $('sum-title').textContent=current?'كشف حساب '+((partner(current)||{}).name||''):'كشف حساب مهلة';
-    $('rate-card').hidden=!ADMIN;$('share-card').hidden=!ADMIN;
-    if(ADMIN){setVal($('share-input'),S.share);$('share-chip').textContent='الشريك '+S.share+'٪ · التشغيل '+(100-S.share)+'٪';$('share-ops').textContent='والتشغيل '+(100-S.share)+'٪'}$('import-card').hidden=!(ADMIN&&!current&&!S.partners.length);
-    if(ADMIN){fillSelect($('apply-scope'),true,scopeRoute!==current?(scopeRoute=current,current||''):null);renderNew();setVal($('rate-input'),S.rate);$('rate-chip').textContent='الحالية '+S.rate+'٪';drawPresets($('presets'),S.rate,setRate,null)}
-    renderPay();calcRate();if(tab==='all')renderAll();
+    applyTabs();renderSummary();
+    $('rate-card').hidden=!ADMIN;$('share-card').hidden=!ADMIN;$('import-card').hidden=!(ADMIN&&!S.partners.length);
+    if(ADMIN){
+      renderHome();if(tab==='clients')renderClients();renderPay();newCalc();
+      setVal($('share-input'),S.share);$('share-chip').textContent='الشركاء '+S.share+'٪ · التشغيل '+(100-S.share)+'٪';$('share-ops').textContent='والتشغيل '+(100-S.share)+'٪';
+      setVal($('rate-input'),S.rate);$('rate-chip').textContent='الحالية '+S.rate+'٪';drawPresets($('presets'),S.rate,setRate,null);
+    }
+    calcRate();
   }
-  function route(){
-    let next=null;
-    if(ADMIN){const m=location.hash.match(/^#p(\d+)$/);next=m&&partner(m[1])?m[1]:null}
-    else next=S.partners[0]?String(S.partners[0].id):null;
-    if(next!==current){current=next;tab=null;extra=0;cRows=new Map();$('clients').replaceChildren();window.scrollTo(0,0)}
-    $('crumbs').hidden=!(ADMIN&&current);
-    if(!current){$('title').firstChild.textContent='دفتر مهلة ';$('subtitle').textContent='رؤوس الأموال والعملاء'}
-    if(!ADMIN&&!current){setStatus('لم يُربط حسابك بشريك بعد. تواصل مع صاحب الدفتر.',true)}
-    refresh();
-  }
-  window.addEventListener('hashchange',route);
 
   /* ---------- partner account modal ---------- */
   let acctP=null;
@@ -428,10 +366,7 @@
   /* ---------- calculator ---------- */
   let qRate=null;
   function calcRate(){
-    if(qRate==null){
-      if(ADMIN) qRate=S.rate;
-      else{const c=clientsOf(current).find(c=>c.rate!=null);qRate=c?c.rate:null}
-    }
+    if(qRate==null) qRate=S.rate;
     drawPresets($('q-presets'),qRate,v=>{qRate=v;calcRate()},qRate);qcalc();
   }
   function qcalc(){

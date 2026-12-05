@@ -48,7 +48,8 @@ class Partner(db.Model):
 
 class Client(db.Model):
     id = db.Column(db.Integer, primary_key=True)
-    partner_id = db.Column(db.Integer, db.ForeignKey("partner.id"), nullable=False, index=True)
+    # العملاء في صندوق مشترك واحد: partner_id فارغ (بقي العمود لنقل البيانات القديمة فقط)
+    partner_id = db.Column(db.Integer, db.ForeignKey("partner.id"), nullable=True, index=True)
     slot = db.Column(db.Integer, nullable=False)
     name = db.Column(db.String(160), default="")
     nid = db.Column(db.String(40), default="")
@@ -122,9 +123,70 @@ def create_app():
     db.init_app(app)
     with app.app_context():
         db.create_all()
+        migrate_pool()
         ensure_admin()
     register(app)
     return app
+
+
+def migrate_pool():
+    """مرة واحدة: يجمع عملاء كل الشركاء في صندوق واحد مشترك."""
+    if db.session.get(Setting, "pooled"):
+        return
+    db.session.remove()
+    try:
+        _make_partner_nullable()
+        _pool_clients()
+    except Exception as e:  # لا يوقف تشغيل الموقع إذا فشل النقل
+        db.session.rollback()
+        print(f"*** pool migration failed: {e} ***", flush=True)
+
+
+def _make_partner_nullable():
+    name = db.engine.dialect.name
+    with db.engine.begin() as con:
+        if name == "postgresql":
+            con.execute(db.text("ALTER TABLE client ALTER COLUMN partner_id DROP NOT NULL"))
+        elif name == "sqlite":
+            cols = con.execute(db.text("PRAGMA table_info(client)")).fetchall()
+            if any(c[1] == "partner_id" and c[3] for c in cols):
+                names = ", ".join(c[1] for c in cols)
+                con.execute(db.text("ALTER TABLE client RENAME TO client_old"))
+                for ix in con.execute(db.text("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='client_old' AND sql IS NOT NULL")).fetchall():
+                    con.execute(db.text(f'DROP INDEX "{ix[0]}"'))
+                Client.__table__.create(con)
+                con.execute(db.text(f"INSERT INTO client ({names}) SELECT {names} FROM client_old"))
+                con.execute(db.text("DROP TABLE client_old"))
+
+
+def _pool_clients():
+    olds = (Client.query.outerjoin(Partner, Client.partner_id == Partner.id)
+            .order_by(Partner.order, Client.partner_id, Client.slot).all())
+    for c in olds:  # أرقام مؤقتة لتجنب التعارض
+        c.slot = 100000 + c.id
+    db.session.flush()
+    for i, c in enumerate(olds, 1):
+        c.partner_id = None
+        c.slot = i
+    db.session.merge(Setting(key="pooled", value="1"))
+    db.session.commit()
+
+
+def pool_stats():
+    taken = due = paid_due = paid_taken = out_taken = 0.0
+    n = 0
+    for c in Client.query.filter(Client.partner_id.is_(None)):
+        if not (c.name or c.taken or c.due):
+            continue
+        n += 1
+        t, d = c.taken or 0, c.due or 0
+        taken += t; due += d
+        if c.paid:
+            paid_due += d; paid_taken += t
+        else:
+            out_taken += t
+    return {"n": n, "taken": taken, "due": due, "paid": paid_due,
+            "profit": due - taken, "profit_collected": paid_due - paid_taken, "outstanding": out_taken}
 
 
 def ensure_admin():
@@ -244,24 +306,30 @@ def register(app):
     @login_required()
     def state():
         u = request.user
+        share = get_share()
+        total = db.session.query(db.func.coalesce(db.func.sum(Partner.capital), 0)).scalar() or 0
+        ps = pool_stats()
         if u.role == "admin":
             partners = Partner.query.all()
-        else:
-            partners = [db.session.get(Partner, u.partner_id)] if u.partner_id else []
-            partners = [p for p in partners if p]
-        partners.sort(key=lambda p: (-(p.capital or 0), p.order or 0, p.id))  # الأعلى رأس مال أولًا
-        ids = [p.id for p in partners]
-        accounts = {x.partner_id: x.username for x in User.query.filter(User.partner_id.in_(ids))} if ids else {}
-        clients = {}
-        if ids:
-            for c in Client.query.filter(Client.partner_id.in_(ids)).order_by(Client.slot):
-                clients.setdefault(str(c.partner_id), []).append(client_json(c, u.role != "admin"))
-        return jsonify(
-            role=u.role, username=u.username, rate=get_rate(), share=get_share(),
-            total_capital=db.session.query(db.func.coalesce(db.func.sum(Partner.capital), 0)).scalar() or 0,
-            partners=[{"id": p.id, "name": p.name or "", "capital": p.capital, "order": p.order,
-                       "account": accounts.get(p.id) if u.role == "admin" else None} for p in partners],
-            clients=clients)
+            partners.sort(key=lambda p: (-(p.capital or 0), p.order or 0, p.id))  # الأعلى رأس مال أولًا
+            accounts = {x.partner_id: x.username for x in User.query.filter(User.partner_id.isnot(None))}
+            clients = [client_json(c) for c in Client.query.filter(Client.partner_id.is_(None)).order_by(Client.slot)]
+            return jsonify(role="admin", username=u.username, rate=get_rate(), share=share,
+                           total_capital=total, pool=ps, clients=clients,
+                           partners=[{"id": p.id, "name": p.name or "", "capital": p.capital, "order": p.order,
+                                      "account": accounts.get(p.id)} for p in partners])
+        # الشريك: يرى أرقامه هو فقط، محسوبة على نسبته من رأس المال
+        p = db.session.get(Partner, u.partner_id) if u.partner_id else None
+        if not p:
+            return jsonify(role="partner", username=u.username, me=None)
+        cap = p.capital or 0
+        pct = (cap / total) if total else 0
+        return jsonify(role="partner", username=u.username, rate=get_rate(), me={
+            "name": p.name or "", "capital": cap, "pct": round(pct * 100, 1),
+            "deployed": round(ps["outstanding"] * pct, 2),
+            "share_expected": round(ps["profit"] * share / 100 * pct, 2),
+            "share_collected": round(ps["profit_collected"] * share / 100 * pct, 2),
+        })
 
     # ---- partners (admin)
     @app.route("/api/partner", methods=["POST"])
@@ -278,7 +346,6 @@ def register(app):
     def partner_edit(pid):
         p = db.session.get(Partner, pid) or abort(404)
         if request.method == "DELETE":
-            Client.query.filter_by(partner_id=pid).delete()
             User.query.filter_by(partner_id=pid, role="partner").delete()
             db.session.delete(p)
             db.session.commit()
@@ -322,14 +389,17 @@ def register(app):
         return jsonify(username=name, password=pw)
 
     # ---- clients (admin)
-    @app.route("/api/client/<int:pid>/<int:slot>", methods=["PUT"])
+    def pool_client(slot):
+        return Client.query.filter(Client.partner_id.is_(None), Client.slot == slot).first()
+
+    @app.route("/api/client/<int:slot>", methods=["PUT"])
     @login_required("admin")
-    def client_edit(pid, slot):
-        if not db.session.get(Partner, pid) or slot < 1 or slot > 5000:
+    def client_edit(slot):
+        if slot < 1 or slot > 5000:
             abort(404)
-        c = Client.query.filter_by(partner_id=pid, slot=slot).first()
+        c = pool_client(slot)
         if not c:
-            c = Client(partner_id=pid, slot=slot)
+            c = Client(partner_id=None, slot=slot)
             db.session.add(c)
         d = request.json or {}
         for f, n in (("name", 160), ("nid", 40), ("phone", 40)):
@@ -345,14 +415,12 @@ def register(app):
         db.session.commit()
         return jsonify(client_json(c))
 
-    @app.route("/api/client/<int:pid>", methods=["POST"])
+    @app.route("/api/client", methods=["POST"])
     @login_required("admin")
-    def client_new(pid):
-        if not db.session.get(Partner, pid):
-            abort(404)
+    def client_new():
         d = request.json or {}
-        top = db.session.query(db.func.max(Client.slot)).filter(Client.partner_id == pid).scalar() or 0
-        c = Client(partner_id=pid, slot=top + 1, name=text(d.get("name"), 160), nid=text(d.get("nid"), 40),
+        top = db.session.query(db.func.max(Client.slot)).filter(Client.partner_id.is_(None)).scalar() or 0
+        c = Client(partner_id=None, slot=top + 1, name=text(d.get("name"), 160), nid=text(d.get("nid"), 40),
                    phone=text(d.get("phone"), 40), paid=False)
         c.taken = num(d.get("taken"))
         if c.taken is not None:
@@ -362,11 +430,9 @@ def register(app):
         db.session.commit()
         return jsonify(client_json(c))
 
-    @app.route("/api/client/<int:pid>/<int:slot>/bond", methods=["POST"])
+    @app.route("/api/client/<int:slot>/bond", methods=["POST"])
     @login_required("admin")
-    def client_bond(pid, slot):
-        if not db.session.get(Partner, pid):
-            abort(404)
+    def client_bond(slot):
         f = request.files.get("file")
         if not f:
             return jsonify(error="لم يصل الملف"), 400
@@ -376,9 +442,9 @@ def register(app):
             return jsonify(error="ارفع صورة أو ملف PDF"), 400
         if len(data) > MAX_BOND_BYTES:
             return jsonify(error="الملف أكبر من 6 ميجابايت"), 400
-        c = Client.query.filter_by(partner_id=pid, slot=slot).first()
+        c = pool_client(slot)
         if not c:
-            c = Client(partner_id=pid, slot=slot)
+            c = Client(partner_id=None, slot=slot)
             db.session.add(c)
         c.bond, c.bond_type = data, ctype
         db.session.commit()
@@ -388,8 +454,7 @@ def register(app):
     @login_required()
     def bond(cid):
         c = db.session.get(Client, cid) or abort(404)
-        u = request.user
-        if u.role != "admin" and c.partner_id != u.partner_id:
+        if request.user.role != "admin":
             abort(404)
         if not c.bond:
             abort(404)
@@ -427,10 +492,7 @@ def register(app):
     def rate_apply():
         r = get_rate()
         n = 0
-        q = Client.query.filter(Client.taken.isnot(None))
-        pid = (request.get_json(silent=True) or {}).get("partner_id")
-        if pid:
-            q = q.filter(Client.partner_id == int(pid))
+        q = Client.query.filter(Client.taken.isnot(None), Client.partner_id.is_(None))
         for c in q:
             d = due_of(c.taken, r)
             if c.due != d or c.rate != r:
@@ -448,18 +510,20 @@ def register(app):
         except Exception:
             return jsonify(error="النص غير صالح"), 400
         made = 0
+        slot = db.session.query(db.func.max(Client.slot)).filter(Client.partner_id.is_(None)).scalar() or 0
         for i, pd in enumerate(d.get("partners", []), 1):
             p = Partner(name=text(pd.get("name"), 120), capital=num(pd.get("capital")), order=pd.get("order") or i)
             db.session.add(p)
             db.session.flush()
-            for cd in pd.get("clients", []):
+            made += 1
+        for cd in [x for pd in d.get("partners", []) for x in pd.get("clients", [])] + list(d.get("clients", [])):
                 taken = num(cd.get("taken"))
-                db.session.add(Client(partner_id=p.id, slot=int(cd.get("slot") or 0) or 1,
+                slot += 1
+                db.session.add(Client(partner_id=None, slot=slot,
                                       name=text(cd.get("name"), 160), nid=text(cd.get("nid"), 40),
                                       phone=text(cd.get("phone"), 40), taken=taken,
                                       due=num(cd.get("due")), rate=num(cd.get("rate")),
                                       paid=bool(cd.get("paid"))))
-            made += 1
         if d.get("rate") is not None:
             db.session.merge(Setting(key="rate", value=str(num(d["rate"]))))
         db.session.commit()

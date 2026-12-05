@@ -52,6 +52,9 @@
       if(c.paid){paid+=d;paidTaken+=t}else out+=t}
     return {n,taken,due,paid,profit:due-taken,collected:paid-paidTaken,out};
   }
+  const today=()=>new Date(Date.now()+3*3600e3).toISOString().slice(0,10);
+  const isLate=c=>!c.paid&&c.dueDate&&c.dueDate<today();
+  const dateTxt=d=>d?d.split('-').reverse().join('/'):'';
   function waLink(phone){
     let d=String(phone||'').replace(/\D/g,'');if(!d) return '';
     if(d.startsWith('00')) d=d.slice(2);
@@ -191,13 +194,13 @@
       if(!r){
         const tr=document.createElement('tr');
         const up=(f,v)=>{
-          const c={...(clientAt(0,slot)||{slot}),[f==='bond_no'?'bondNo':f]:v};
+          const c={...(clientAt(0,slot)||{slot}),[f==='bond_no'?'bondNo':f==='due_date'?'dueDate':f]:v};
           if(f==='taken'){c.rate=v==null?null:S.rate;c.due=v==null?null:Math.round(v*(1+S.rate/100)*100)/100}
           putClient(c);updateRow(slot);refresh();
           run('c'+slot,()=>api('PUT','/api/client/'+slot,{[f]:v})).then(x=>{putClient(x);updateRow(slot)}).catch(()=>{});
         };
         r={tr,name:field('w-name','text',d.name,'اسم العميل',v=>up('name',v)),nid:field('w-id','text',d.nid,'رقم الهوية',v=>up('nid',v)),
-           bond:field('w-id','text',d.bondNo,'رقم السند',v=>up('bond_no',v)),taken:field('w-money','number',d.taken,'0',v=>up('taken',v)),due:field('w-money auto','number',d.due,'تلقائي',()=>{}),
+           bond:field('w-id','text',d.bondNo,'رقم السند',v=>up('bond_no',v)),taken:field('w-money','number',d.taken,'0',v=>up('taken',v)),due:field('w-money auto','number',d.due,'تلقائي',()=>{}),date:field('','date',d.dueDate,'',v=>up('due_date',v||null)),
            profit:document.createElement('td'),phone:field('w-phone','tel',d.phone,'05xxxxxxxx',v=>up('phone',v)),wa:document.createElement('a'),paid:document.createElement('input'),idx:td()};
         r.due.readOnly=true;r.due.tabIndex=-1;r.due.title='يُحسب تلقائيًا من المأخوذ ونسبة الربح';
         r.nid.inputMode='numeric';r.nid.style.direction='ltr';r.nid.style.textAlign='right';
@@ -208,13 +211,13 @@
         const ph=document.createElement('div');ph.className='phone';ph.append(r.phone,r.wa);
         const paidTd=td(r.paid);paidTd.className='keep';
         r.bond.style.direction='ltr';r.bond.style.textAlign='right';
-        tr.append(r.idx,td(r.name),td(r.nid),td(r.bond),td(r.taken),td(r.due),r.profit,td(ph),paidTd);
+        tr.append(r.idx,td(r.name),td(r.nid),td(r.bond),td(r.taken),td(r.due),td(r.date),r.profit,td(ph),paidTd);
         cRows.set(slot,r);
       }
       if(tb.children[k]!==r.tr) tb.insertBefore(r.tr,tb.children[k]||null);
       r.idx.textContent=slot;
       setVal(r.name,d.name);setVal(r.nid,d.nid);setVal(r.taken,d.taken);setVal(r.due,d.due);setVal(r.phone,d.phone);r.paid.checked=!!d.paid;
-      setVal(r.bond,d.bondNo);
+      setVal(r.bond,d.bondNo);setVal(r.date,d.dueDate);
       updateRow(slot);
     });
     let taken=0,due=0,paid=0;for(const c of S.clients){taken+=+c.taken||0;due+=+c.due||0;if(c.paid)paid+=+c.due||0}
@@ -227,7 +230,7 @@
     r.profit.textContent=has?fmt(p):'';r.profit.classList.toggle('pos',has&&p>0);r.profit.classList.toggle('neg',has&&p<0);
     const link=waLink(d.phone);
     if(link){r.wa.href=link;r.wa.removeAttribute('aria-disabled')}else{r.wa.removeAttribute('href');r.wa.setAttribute('aria-disabled','true')}
-    r.tr.classList.toggle('is-paid',!!d.paid);
+    r.tr.classList.toggle('is-paid',!!d.paid);r.tr.classList.toggle('late',!!isLate(d));
   }
   $('add-client').addEventListener('click',()=>{extra++;renderClients();const r=cRows.get(slotCount());if(r)setTimeout(()=>r.name.focus(),0)});
 
@@ -261,10 +264,10 @@
     const t=$('n-taken').value===''?null:+$('n-taken').value;
     const btn=$('n-save');btn.disabled=true;
     try{
-      const c=await run('new',()=>api('POST','/api/client',{name,nid:$('n-nid').value,phone:$('n-phone').value,bond_no:$('n-bond').value,taken:t}));
+      const c=await run('new',()=>api('POST','/api/client',{name,nid:$('n-nid').value,phone:$('n-phone').value,bond_no:$('n-bond').value,due_date:$('n-date').value||null,taken:t}));
       $('n-done-txt').textContent='أُضيف «'+name+'» إلى العملاء'+(t!=null?' بمبلغ '+fmt(t)+'، والمطلوب '+fmt(c.due)+' ريال':'')+'.';
       $('n-done').hidden=false;
-      for(const id of ['n-name','n-nid','n-phone','n-taken','n-bond']) $(id).value='';newCalc();
+      for(const id of ['n-name','n-nid','n-phone','n-taken','n-bond','n-date']) $(id).value='';newCalc();
       await load();
     }catch(err){$('n-err').textContent=err.message}
     btn.disabled=false;
@@ -273,21 +276,23 @@
   /* ---------- pay ---------- */
   function renderPay(){
     const list=$('pay-list');let due=0,paid=0,cnt=0,done=0;
-    const rs=S.clients.filter(c=>+c.due).sort((a,b)=>(!!a.paid)-(!!b.paid)||a.slot-b.slot);
+    const rs=S.clients.filter(c=>+c.due).sort((a,b)=>(!!a.paid)-(!!b.paid)||(a.dueDate||'9').localeCompare(b.dueDate||'9')||a.slot-b.slot);let late=0;
     list.replaceChildren();
     for(const c of rs){
       cnt++;due+=+c.due;if(c.paid){done++;paid+=+c.due}
       const el=document.createElement('div');el.className='pitem';
       const n=document.createElement('span');n.className='n';n.textContent=c.name||'عميل';
+      if(c.dueDate){const dt=document.createElement('span');dt.className='dt';dt.textContent=' · '+dateTxt(c.dueDate);n.append(dt)}
       const side=document.createElement('span');side.className='side';
       const v=document.createElement('span');const vn=document.createElement('span');vn.className='num';vn.textContent=fmt(c.due);v.append(vn,' ريال');side.append(v);
-      const pl=document.createElement('span');pl.className='pill'+(c.paid?' ok':'');pl.textContent=c.paid?'مسدَّد':'متبقٍّ';side.append(pl);
+      const lt=isLate(c);if(lt)late++;
+      const pl=document.createElement('span');pl.className='pill'+(c.paid?' ok':lt?' late':'');pl.textContent=c.paid?'مسدَّد':lt?'متأخر':'متبقٍّ';side.append(pl);
       const wl=c.paid?'':waLink(c.phone);if(wl){const a=document.createElement('a');a.className='btn wa';a.href=wl;a.target='_blank';a.rel='noopener';a.textContent='واتساب';side.append(a)}
       el.append(n,side);list.append(el);
     }
     if(!rs.length) list.append(Object.assign(document.createElement('p'),{className:'empty',textContent:'لا توجد مبالغ مطلوبة بعد.'}));
     $('pay-bar').style.width=(due?Math.round(paid/due*100):0)+'%';
-    $('pay-txt').textContent='سدّد '+done+' من '+cnt;$('pay-left').textContent='المتبقي '+fmt(due-paid)+' ريال';
+    $('pay-txt').textContent='سدّد '+done+' من '+cnt+(late?' · متأخر '+late:'');$('pay-left').textContent='المتبقي '+fmt(due-paid)+' ريال';
     $('pay-pill').textContent=fmt(paid)+' من '+fmt(due);
   }
 

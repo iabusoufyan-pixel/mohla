@@ -20,7 +20,7 @@
 <link rel="apple-touch-icon" href="{{ url_for('static', filename='logo.svg') }}">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@600;700&display=swap">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=9">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=10">
 </head>
 <body data-role="{{ role }}">
 <div class="band gut"><div class="band-in">
@@ -96,10 +96,10 @@
       </div>
     </div>
     <div class="scroll">
-      <table style="min-width:1020px">
-        <thead><tr><th>#</th><th>الاسم</th><th>الهوية</th><th>رقم السند</th><th>المأخوذ</th><th>المطلوب</th><th id="th-cprofit">الربح</th><th>الجوال</th><th>مسدَّد</th></tr></thead>
+      <table style="min-width:1160px">
+        <thead><tr><th>#</th><th>الاسم</th><th>الهوية</th><th>رقم السند</th><th>المأخوذ</th><th>المطلوب</th><th>تاريخ السداد</th><th id="th-cprofit">الربح</th><th>الجوال</th><th>مسدَّد</th></tr></thead>
         <tbody id="clients"></tbody>
-        <tfoot><tr><td></td><td>المجموع</td><td></td><td></td><td class="num" id="c-taken">0</td><td class="num" id="c-due">0</td><td class="num" id="c-profit">0</td><td></td><td class="num" id="c-paid">0</td></tr></tfoot>
+        <tfoot><tr><td></td><td>المجموع</td><td></td><td></td><td class="num" id="c-taken">0</td><td class="num" id="c-due">0</td><td></td><td class="num" id="c-profit">0</td><td></td><td class="num" id="c-paid">0</td></tr></tfoot>
       </table>
     </div>
     <p class="note" id="clients-note">التعديل يُحفظ تلقائيًا عند الخروج من الخانة. زر واتساب يفتح محادثة العميل.</p>
@@ -115,6 +115,7 @@
         <label>الجوال<input id="n-phone" type="tel" dir="ltr" placeholder="05xxxxxxxx" autocomplete="off"></label>
         <label>المبلغ المأخوذ<input id="n-taken" type="number" inputmode="decimal" min="0" step="any" class="num"></label>
         <div class="nsum wide"><span>المطلوب من العميل <b class="num" id="n-due">0</b></span><span>الربح <b class="num" id="n-profit">0</b></span></div>
+        <label>تاريخ السداد<input id="n-date" type="date" dir="ltr"></label>
         <label>رقم السند<input id="n-bond" type="text" inputmode="numeric" dir="ltr" autocomplete="off"></label>
         <div class="err-line wide" id="n-err"></div>
         <div class="wide"><button class="primary" type="submit" id="n-save">حفظ العميل</button></div>
@@ -180,6 +181,6 @@
 </div>
 
 <input type="file" id="file" accept="image/*,application/pdf" hidden>
-<script src="{{ url_for('static', filename='app.js') }}?v=9"></script>
+<script src="{{ url_for('static', filename='app.js') }}?v=10"></script>
 </body>
 </html>

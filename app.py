@@ -5,6 +5,7 @@
   partner الشريك: يطّلع على صفحته وعملائه فقط، ولا يعدّل شيئًا.
 """
 import json
+import re
 import os
 import secrets
 import time
@@ -61,6 +62,7 @@ class Client(db.Model):
     bond = db.deferred(db.Column(db.LargeBinary, nullable=True))
     bond_type = db.Column(db.String(60), nullable=True)
     bond_no = db.Column(db.String(60), nullable=True)  # رقم السند
+    due_date = db.Column(db.String(10), nullable=True)  # تاريخ السداد YYYY-MM-DD
     __table_args__ = (db.UniqueConstraint("partner_id", "slot"),)
 
 
@@ -135,9 +137,10 @@ def add_missing_columns():
     """يضيف الأعمدة الجديدة لقاعدة بيانات موجودة من قبل."""
     try:
         cols = {c["name"] for c in db.inspect(db.engine).get_columns("client")}
-        if "bond_no" not in cols:
-            with db.engine.begin() as con:
-                con.execute(db.text("ALTER TABLE client ADD COLUMN bond_no VARCHAR(60)"))
+        for name, typ in (("bond_no", "VARCHAR(60)"), ("due_date", "VARCHAR(10)")):
+            if name not in cols:
+                with db.engine.begin() as con:
+                    con.execute(db.text(f"ALTER TABLE client ADD COLUMN {name} {typ}"))
     except Exception as e:
         print(f"*** column migration failed: {e} ***", flush=True)
 
@@ -262,6 +265,11 @@ def num(v):
     return f
 
 
+def date_str(v):
+    v = ("" if v is None else str(v)).strip()[:10]
+    return v if re.fullmatch(r"\d{4}-\d{2}-\d{2}", v) else None
+
+
 def text(v, n):
     return ("" if v is None else str(v)).strip()[:n]
 
@@ -276,7 +284,7 @@ def mask(v, head, tail):
 def client_json(c, partner_view=False):
     d = {"slot": c.slot, "name": c.name or "", "nid": c.nid or "", "taken": c.taken, "due": c.due,
          "rate": c.rate, "phone": c.phone or "", "paid": bool(c.paid), "bond": c.id if c.bond_type else None,
-         "bondType": c.bond_type or "", "bondNo": c.bond_no or ""}
+         "bondType": c.bond_type or "", "bondNo": c.bond_no or "", "dueDate": c.due_date or ""}
     if partner_view:  # الشريك لا يرى الجوال ولا الهوية كاملة
         d["phone"] = mask(c.phone, 3, 2)
         d["nid"] = mask(c.nid, 0, 4)
@@ -420,6 +428,8 @@ def register(app):
                 setattr(c, f, text(d[f], n))
         if "paid" in d:
             c.paid = bool(d["paid"])
+        if "due_date" in d:
+            c.due_date = date_str(d["due_date"])
         if "taken" in d:
             c.taken = num(d["taken"])
             r = get_rate()
@@ -433,7 +443,7 @@ def register(app):
     def client_new():
         d = request.json or {}
         top = db.session.query(db.func.max(Client.slot)).filter(Client.partner_id.is_(None)).scalar() or 0
-        c = Client(partner_id=None, slot=top + 1, name=text(d.get("name"), 160), nid=text(d.get("nid"), 40), bond_no=text(d.get("bond_no"), 60),
+        c = Client(partner_id=None, slot=top + 1, name=text(d.get("name"), 160), nid=text(d.get("nid"), 40), bond_no=text(d.get("bond_no"), 60), due_date=date_str(d.get("due_date")),
                    phone=text(d.get("phone"), 40), paid=False)
         c.taken = num(d.get("taken"))
         if c.taken is not None:

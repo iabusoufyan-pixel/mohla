@@ -20,7 +20,7 @@
 <link rel="apple-touch-icon" href="{{ url_for('static', filename='logo.svg') }}">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@600;700&display=swap">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=11">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=12">
 </head>
 <body data-role="{{ role }}">
 <div class="band gut"><div class="band-in">
@@ -64,6 +64,7 @@
       <div class="card-h"><h2 id="sum-title">كشف الحساب</h2><span class="pill" id="sum-pill">—</span></div>
       <div class="rows" id="sum-rows"></div>
     </div>
+    <div class="card">{% include "_terms.html" %}</div>
     <div class="card" id="import-card" hidden>
       <div class="card-h"><h2>استيراد بيانات</h2></div>
       <div class="ratebox" style="flex-direction:column;align-items:stretch">
@@ -182,6 +183,6 @@
 </div>
 
 <input type="file" id="file" accept="image/*,application/pdf" hidden>
-<script src="{{ url_for('static', filename='app.js') }}?v=11"></script>
+<script src="{{ url_for('static', filename='app.js') }}?v=12"></script>
 </body>
 </html>

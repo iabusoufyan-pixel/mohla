@@ -224,3 +224,10 @@ button.primary,.primary{background:var(--accent);color:#fff;border-color:var(--a
 .row.total{border-top-color:var(--gold)}
 .acct{gap:6px}
 .acct .btn.wa{padding:5px 10px;font-size:13px}
+/* شروط الاتفاق */
+.terms h2{font-size:17px;margin-bottom:10px;padding-bottom:8px;border-bottom:2px solid var(--gold,#b8975a)}
+.terms ol{padding-inline-start:22px;font-size:14px;line-height:1.9}
+.terms li{margin-bottom:10px}.terms li::marker{color:var(--gold,#b8975a);font-weight:700}
+.terms .exrows{display:grid;grid-template-columns:auto auto;justify-content:space-between;gap:4px 12px;background:var(--bg,#eef0f4);border-radius:12px;padding:10px 12px;margin:6px 0;max-width:460px}
+.terms .exrows b{text-align:left}
+.terms .exrows small{color:var(--muted,#6b7386);font-size:12px}

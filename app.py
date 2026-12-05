@@ -338,7 +338,7 @@ def register(app):
     @login_required()
     def home():
         u = request.user
-        return render_template("app.html", csrf=csrf_token(), role=u.role, username=u.username)
+        return render_template("app.html", csrf=csrf_token(), role=u.role, username=u.username, rate=get_rate(), share=get_share())
 
     # ---- state
     @app.route("/api/state")
@@ -404,7 +404,7 @@ def register(app):
         if not token or len(token) < 16:
             abort(404)
         p = Partner.query.filter_by(view_token=token).first() or abort(404)
-        resp = app.make_response(render_template("partner.html", m=partner_figures(p), rate=get_rate()))
+        resp = app.make_response(render_template("partner.html", m=partner_figures(p), rate=get_rate(), share=get_share()))
         resp.headers["X-Robots-Tag"] = "noindex, nofollow"
         resp.headers["Cache-Control"] = "no-store"
         resp.headers["Referrer-Policy"] = "no-referrer"

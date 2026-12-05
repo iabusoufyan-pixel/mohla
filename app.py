@@ -45,6 +45,7 @@ class Partner(db.Model):
     name = db.Column(db.String(120), default="")
     capital = db.Column(db.Float, nullable=True)
     order = db.Column(db.Integer, default=0)
+    view_token = db.Column(db.String(40), nullable=True, unique=True)  # رابط صفحة الشريك
 
 
 class Client(db.Model):
@@ -136,11 +137,14 @@ def create_app():
 def add_missing_columns():
     """يضيف الأعمدة الجديدة لقاعدة بيانات موجودة من قبل."""
     try:
-        cols = {c["name"] for c in db.inspect(db.engine).get_columns("client")}
-        for name, typ in (("bond_no", "VARCHAR(60)"), ("due_date", "VARCHAR(10)")):
-            if name not in cols:
-                with db.engine.begin() as con:
-                    con.execute(db.text(f"ALTER TABLE client ADD COLUMN {name} {typ}"))
+        insp = db.inspect(db.engine)
+        for table, adds in (("client", (("bond_no", "VARCHAR(60)"), ("due_date", "VARCHAR(10)"))),
+                            ("partner", (("view_token", "VARCHAR(40)"),))):
+            cols = {c["name"] for c in insp.get_columns(table)}
+            for name, typ in adds:
+                if name not in cols:
+                    with db.engine.begin() as con:
+                        con.execute(db.text(f"ALTER TABLE {table} ADD COLUMN {name} {typ}"))
     except Exception as e:
         print(f"*** column migration failed: {e} ***", flush=True)
 
@@ -203,6 +207,20 @@ def pool_stats():
             out_taken += t
     return {"n": n, "taken": taken, "due": due, "paid": paid_due,
             "profit": due - taken, "profit_collected": paid_due - paid_taken, "outstanding": out_taken}
+
+
+def partner_figures(p):
+    """أرقام الشريك وحده: محسوبة على نسبته من مجموع رأس المال."""
+    total = db.session.query(db.func.coalesce(db.func.sum(Partner.capital), 0)).scalar() or 0
+    ps, share = pool_stats(), get_share()
+    cap = p.capital or 0
+    pct = (cap / total) if total else 0
+    return {
+        "name": p.name or "", "capital": cap, "pct": round(pct * 100, 1),
+        "deployed": round(ps["outstanding"] * pct, 2),
+        "share_expected": round(ps["profit"] * share / 100 * pct, 2),
+        "share_collected": round(ps["profit_collected"] * share / 100 * pct, 2),
+    }
 
 
 def ensure_admin():
@@ -338,19 +356,12 @@ def register(app):
             return jsonify(role="admin", username=u.username, rate=get_rate(), share=share,
                            total_capital=total, pool=ps, clients=clients,
                            partners=[{"id": p.id, "name": p.name or "", "capital": p.capital, "order": p.order,
-                                      "account": accounts.get(p.id)} for p in partners])
+                                      "account": accounts.get(p.id), "link": p.view_token or ""} for p in partners])
         # الشريك: يرى أرقامه هو فقط، محسوبة على نسبته من رأس المال
         p = db.session.get(Partner, u.partner_id) if u.partner_id else None
         if not p:
             return jsonify(role="partner", username=u.username, me=None)
-        cap = p.capital or 0
-        pct = (cap / total) if total else 0
-        return jsonify(role="partner", username=u.username, rate=get_rate(), me={
-            "name": p.name or "", "capital": cap, "pct": round(pct * 100, 1),
-            "deployed": round(ps["outstanding"] * pct, 2),
-            "share_expected": round(ps["profit"] * share / 100 * pct, 2),
-            "share_collected": round(ps["profit_collected"] * share / 100 * pct, 2),
-        })
+        return jsonify(role="partner", username=u.username, rate=get_rate(), me=partner_figures(p))
 
     # ---- partners (admin)
     @app.route("/api/partner", methods=["POST"])
@@ -378,6 +389,26 @@ def register(app):
             p.capital = num(d["capital"])
         db.session.commit()
         return jsonify(ok=True)
+
+    @app.route("/api/partner/<int:pid>/link", methods=["POST"])
+    @login_required("admin")
+    def partner_link(pid):
+        p = db.session.get(Partner, pid) or abort(404)
+        if not p.view_token or (request.get_json(silent=True) or {}).get("renew"):
+            p.view_token = secrets.token_urlsafe(18)
+            db.session.commit()
+        return jsonify(link=p.view_token)
+
+    @app.route("/p/<token>")
+    def partner_page(token):
+        if not token or len(token) < 16:
+            abort(404)
+        p = Partner.query.filter_by(view_token=token).first() or abort(404)
+        resp = app.make_response(render_template("partner.html", m=partner_figures(p), rate=get_rate()))
+        resp.headers["X-Robots-Tag"] = "noindex, nofollow"
+        resp.headers["Cache-Control"] = "no-store"
+        resp.headers["Referrer-Policy"] = "no-referrer"
+        return resp
 
     @app.route("/api/partner/<int:pid>/account", methods=["POST", "DELETE"])
     @login_required("admin")
@@ -566,6 +597,11 @@ def register(app):
         u.set_password(new)
         db.session.commit()
         return jsonify(ok=True)
+
+    @app.template_filter("num")
+    def num_filter(v):
+        v = round(float(v or 0), 2)
+        return f"{v:,.0f}" if v == int(v) else f"{v:,.2f}"
 
     @app.after_request
     def headers(resp):

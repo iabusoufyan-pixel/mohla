@@ -88,6 +88,10 @@
       r.append(a,b);box.append(r);
     }
   }
+  function kpis(list){
+    const box=$('kpis');box.hidden=!list.length;box.replaceChildren(...list.map(([l,v,c])=>{const d=document.createElement('div');d.className='kpi';
+      const a=document.createElement('span');a.textContent=l;const b=document.createElement('b');b.className='num '+c;b.textContent=v;d.append(a,b);return d}));
+  }
   function header(label,val){
     document.querySelector('.bal span').textContent=label;
     const hb=$('hb');hb.replaceChildren(fmt(val));const c=document.createElement('span');c.className='cur';c.textContent='ريال';hb.append(c);
@@ -109,6 +113,8 @@
         ['المتاح في الصندوق من رأس المال',fmt(S.totalCap-p.out),'','total'],
       ]);
       header('المتاح في الصندوق',S.totalCap-p.out);
+      const late=S.clients.filter(isLate).length;
+      kpis([['مجموع رؤوس الأموال',fmt(S.totalCap),''],['عند العملاء',fmt(p.out),'bad'],['الربح المتوقع',fmt(p.profit),'good'],['متأخرون عن السداد',String(late),late?'bad':'good']]);
     }else{
       const m=S.me;if(!m){rows([]);return}
       $('title').firstChild.textContent=(m.name||'صفحتي')+' ';$('subtitle').textContent='رأس مالك ونصيبك في مهلة';
@@ -121,7 +127,7 @@
         ['نصيبك من الربح المتوقع',fmt(m.share_expected),'good'],
         ['نصيبك من الربح المحصّل',fmt(m.share_collected),'good','total'],
       ]);
-      header('نصيبك من الربح المتوقع',m.share_expected);
+      header('نصيبك من الربح المتوقع',m.share_expected);kpis([]);
     }
   }
 
@@ -143,15 +149,33 @@
       if(p.account){const rm=document.createElement('button');rm.type='button';rm.className='del';rm.style.fontSize='12px';rm.textContent='إيقاف';
         armed(rm,'إيقاف','تأكيد؟',()=>run('a'+p.id,()=>api('DELETE','/api/partner/'+p.id+'/account')).then(load));ab.append(rm)}
       acct.append(ab);
+      const lk=td();const lb=document.createElement('div');lb.className='acct';
+      const cp=document.createElement('button');cp.type='button';cp.className='open';cp.textContent=p.link?'نسخ الرابط':'إنشاء رابط';
+      cp.addEventListener('click',()=>partnerLink(p,false,'copy'));lb.append(cp);
+      if(p.link){
+        const wa=document.createElement('button');wa.type='button';wa.className='btn wa';wa.textContent='واتساب';wa.addEventListener('click',()=>partnerLink(p,false,'wa'));lb.append(wa);
+        const rn=document.createElement('button');rn.type='button';rn.className='del';rn.style.fontSize='12px';rn.textContent='تجديد';
+        armed(rn,'تجديد','يوقف القديم، تأكيد؟',()=>partnerLink(p,true,'copy'));lb.append(rn);
+      }
+      lk.append(lb);
       const del=document.createElement('button');del.type='button';del.className='del';del.setAttribute('aria-label','حذف الشريك');del.textContent='✕';
       armed(del,'✕','تأكيد حذف الشريك',()=>run('p'+p.id,()=>api('DELETE','/api/partner/'+p.id)).then(load));
       tr.append(idx,td(field('w-name','text',p.name,'اسم الشريك',v=>up('name',v))),td(field('w-money','number',p.capital,'0',v=>up('capital',v))),
-        cell(pctTxt(+p.capital||0)),cell(fmt(exp(p.capital)),'pos'),cell(fmt(col(p.capital))),acct,td(del));
+        cell(pctTxt(+p.capital||0)),cell(fmt(exp(p.capital)),'pos'),cell(fmt(col(p.capital))),lk,acct,td(del));
       tb.append(tr);
     });
     $('p-cap').textContent=fmt(S.totalCap);$('p-pct').textContent=(S.totalCap?100:0)+'٪';
     $('p-pshare').textContent=fmt(Math.round(p0.profit*S.share)/100);$('p-pcoll').textContent=fmt(Math.round(p0.collected*S.share)/100);
     $('th-share').textContent='نصيبه من الربح المتوقع ('+S.share+'٪)';
+  }
+  async function partnerLink(p,renew,how){
+    try{
+      const j=await run('l'+p.id,()=>api('POST','/api/partner/'+p.id+'/link',renew?{renew:true}:{}));
+      p.link=j.link;const url=location.origin+'/p/'+j.link;
+      if(how==='wa'){window.open('https://wa.me/?text='+encodeURIComponent('حياك الله '+(p.name||'')+'، هذا رابط صفحتك في سعة الشمال (رأس مالك ونصيبك من الربح):\n'+url),'_blank','noopener')}
+      else{try{await navigator.clipboard.writeText(url);setStatus('نُسخ رابط صفحة '+(p.name||'الشريك'))}catch(e){prompt('انسخ الرابط',url)}}
+      refresh();
+    }catch(e){}
   }
   $('add-partner').addEventListener('click',()=>run('new',()=>api('POST','/api/partner',{name:''})).then(load));
 

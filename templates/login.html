@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>دخول · دفتر مهلة</title>
-<meta name="theme-color" content="#133029">
+<title>دخول · سعة الشمال</title>
+<meta name="theme-color" content="#14213d">
 <meta name="description" content="دفتر مهلة: رؤوس أموال الشركاء، وعملاء كل شريك، والسداد.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="دفتر مهلة">
@@ -19,12 +19,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&family=Noto+Naskh+Arabic:wght@700&display=swap">
 <style>
-:root{--bg:#f2ede3;--surface:#fffcf6;--line:#e3dac7;--fg:#1f2a26;--muted:#7a7262;--band:#133029;--gold:#b8913f;--bad:#9e3a2f}
+:root{--bg:#eef0f4;--surface:#ffffff;--line:#e2e5ec;--fg:#14213d;--muted:#6b7386;--band:#14213d;--gold:#b8975a;--bad:#b4442f}
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;background:var(--bg);color:var(--fg);font-family:'IBM Plex Sans Arabic',Tahoma,sans-serif;display:flex;flex-direction:column}
 .band{background:var(--band);border-bottom:3px solid var(--gold);padding:calc(28px + env(safe-area-inset-top,0px)) 16px 28px;text-align:center;color:#f3efe6}
 .band img{width:56px;height:56px}
-.band h1{margin:8px 0 0;font-family:'Noto Naskh Arabic',serif;font-size:30px}
+.band h1{margin:8px 0 0;font-family:'IBM Plex Sans Arabic',sans-serif;font-size:30px}
 .band p{margin:4px 0 0;color:#b9c4bc;font-size:14px}
 form{width:min(380px,calc(100% - 32px));margin:28px auto;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:22px;display:flex;flex-direction:column;gap:12px}
 label{font-size:14px;color:var(--muted)}
@@ -37,8 +37,8 @@ button{font:inherit;font-size:17px;font-weight:700;padding:13px;border:0;border-
 <body>
 <div class="band">
   <img src="{{ url_for('static', filename='logo.svg') }}" alt="">
-  <h1>دفتر مهلة</h1>
-  <p>رؤوس الأموال والعملاء</p>
+  <h1>سعة الشمال</h1>
+  <p>دفتر مهلة · الصندوق والعملاء</p>
 </div>
 <form method="post" autocomplete="on">
   {% if err %}<div class="err">{{ err }}</div>{% endif %}

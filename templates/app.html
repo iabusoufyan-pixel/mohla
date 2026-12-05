@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>دفتر مهلة</title>
-<meta name="theme-color" content="#133029">
+<title>دفتر مهلة · سعة الشمال</title>
+<meta name="theme-color" content="#14213d">
 <meta name="description" content="دفتر مهلة: رؤوس أموال الشركاء، وعملاء كل شريك، والسداد.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="دفتر مهلة">
@@ -20,14 +20,14 @@
 <link rel="apple-touch-icon" href="{{ url_for('static', filename='logo.svg') }}">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@600;700&display=swap">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=10">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=11">
 </head>
 <body data-role="{{ role }}">
 <div class="band gut"><div class="band-in">
   <div class="brand">
     <img class="emblem" src="{{ url_for('static', filename='logo.svg') }}" alt="">
     <div>
-      <h1 id="title">دفتر مهلة </h1><small id="subtitle">رؤوس الأموال والعملاء</small>
+      <h1 id="title">سعة الشمال </h1><small id="subtitle">دفتر مهلة · الصندوق والعملاء</small>
       <div class="who"><span>{{ username }}</span><button type="button" id="pw-open">كلمة المرور</button><a href="{{ url_for('logout') }}">خروج</a></div>
     </div>
   </div>
@@ -42,6 +42,7 @@
   </div>
 
   <section class="view" id="v-summary" hidden style="display:flex;flex-direction:column;gap:18px">
+    <div class="kpis" id="kpis"></div>
     <div class="card" id="share-card" hidden>
       <div class="card-h"><h2>تقسيم الربح</h2><span class="ratechip" id="share-chip"></span></div>
       <div class="ratebox">
@@ -79,13 +80,13 @@
       <button id="add-partner" type="button">+ إضافة شريك</button>
     </div>
     <div class="scroll">
-      <table style="min-width:900px">
-        <thead><tr><th>#</th><th>الاسم</th><th>رأس المال</th><th>النسبة</th><th id="th-share">نصيبه من الربح المتوقع</th><th>نصيبه من المحصّل</th><th>دخول الشريك</th><th></th></tr></thead>
+      <table style="min-width:1080px">
+        <thead><tr><th>#</th><th>الاسم</th><th>رأس المال</th><th>النسبة</th><th id="th-share">نصيبه من الربح المتوقع</th><th>نصيبه من المحصّل</th><th>رابط صفحته</th><th>دخول الشريك</th><th></th></tr></thead>
         <tbody id="partners"></tbody>
-        <tfoot><tr><td></td><td>المجموع</td><td class="num" id="p-cap">0</td><td class="num" id="p-pct">0</td><td class="num" id="p-pshare">0</td><td class="num" id="p-pcoll">0</td><td></td><td></td></tr></tfoot>
+        <tfoot><tr><td></td><td>المجموع</td><td class="num" id="p-cap">0</td><td class="num" id="p-pct">0</td><td class="num" id="p-pshare">0</td><td class="num" id="p-pcoll">0</td><td></td><td></td><td></td></tr></tfoot>
       </table>
     </div>
-    <p class="note">رؤوس الأموال مجموعة في صندوق واحد، والعملاء يُعطَون منه. نصيب كل شريك من الربح حسب نسبته من مجموع رأس المال. «إنشاء دخول» يعطي الشريك اسم مستخدم وكلمة مرور، فيطّلع على رأس ماله ونسبته ونصيبه فقط.</p>
+    <p class="note">«رابط صفحته» يفتح للشريك صفحة خاصة برأس ماله ونسبته ونصيبه، بدون اسم مستخدم ولا كلمة مرور. لا ترسله إلا للشريك نفسه، وإذا وصل لغيره اضغط «تجديد» فيتوقف الرابط القديم. رؤوس الأموال مجموعة في صندوق واحد، والعملاء يُعطَون منه. نصيب كل شريك من الربح حسب نسبته من مجموع رأس المال. «إنشاء دخول» يعطي الشريك اسم مستخدم وكلمة مرور، فيطّلع على رأس ماله ونسبته ونصيبه فقط.</p>
   </section>
 
   <section class="view" id="v-partner" hidden>
@@ -181,6 +182,6 @@
 </div>
 
 <input type="file" id="file" accept="image/*,application/pdf" hidden>
-<script src="{{ url_for('static', filename='app.js') }}?v=10"></script>
+<script src="{{ url_for('static', filename='app.js') }}?v=11"></script>
 </body>
 </html>

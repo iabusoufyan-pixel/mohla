@@ -1,12 +1,12 @@
 
-/* Layout: dark green band with balance, tab bar, then one card column — after the user's «بيت المال» page */
+/* Layout: navy band with balance, tab bar, KPI strip, then one card column — سعة الشمال identity */
 :root{
-  --bg:#f2ede3; --surface:#fffcf6; --surface-2:#f7f1e6; --line:#e3dac7;
-  --fg:#1f2a26; --muted:#7a7262; --accent:#163a32; --accent-fg:#ffffff;
-  --band:#133029; --band-fg:#f3efe6; --band-muted:#b9c4bc;
-  --gold:#b8913f; --good:#1f7a4c; --bad:#9e3a2f; --wa:#1f9e55;
+  --bg:#eef0f4; --surface:#ffffff; --surface-2:#f6f7fa; --line:#e2e5ec;
+  --fg:#14213d; --muted:#6b7386; --accent:#14213d; --accent-fg:#ffffff;
+  --band:#14213d; --band-fg:#f6f1e8; --band-muted:#aab3c7;
+  --gold:#b8975a; --good:#1f7a4c; --bad:#b4442f; --wa:#1f9e55;
   --font:'IBM Plex Sans Arabic',Tahoma,'Segoe UI',sans-serif;
-  --display:'Noto Naskh Arabic','IBM Plex Sans Arabic',serif;
+  --display:'IBM Plex Sans Arabic',Tahoma,sans-serif;
   color-scheme:light;
 }
 *{box-sizing:border-box}
@@ -193,3 +193,34 @@ input[type=date]:hover{border-color:var(--line)}
 tr.late input[type=date]{color:var(--bad);font-weight:700}
 .pill.late{background:color-mix(in srgb,var(--bad) 12%,var(--surface));color:var(--bad);border-color:color-mix(in srgb,var(--bad) 30%,transparent)}
 .pitem .dt{font-size:13px;color:var(--muted)}
+
+/* ===== تحسين الشكل: هوية سعة الشمال ===== */
+.band{background:linear-gradient(160deg,#1c2d52 0%,#14213d 70%);border-bottom:3px solid var(--gold)}
+.brand h1{font-weight:700;font-size:26px;letter-spacing:0}
+.emblem{width:46px;height:46px;border-radius:12px;box-shadow:0 0 0 2px rgba(217,192,140,.35)}
+.bal span{color:#d9c08c;font-weight:600}
+.tabs{position:sticky;top:0;z-index:5;background:rgba(255,255,255,.92);backdrop-filter:saturate(1.4) blur(8px);box-shadow:0 1px 0 var(--line)}
+.tab{font-weight:600;color:var(--muted);padding:15px 16px 12px}
+.tab:hover{color:var(--fg)}
+.tab[aria-selected=true]{color:var(--fg);border-bottom-color:var(--gold)}
+.card{border:1px solid var(--line);border-radius:18px;box-shadow:0 6px 18px rgba(20,33,61,.06)}
+.card-h h2{font-weight:700;font-size:19px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.kpis[hidden]{display:none}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:4px;box-shadow:0 6px 18px rgba(20,33,61,.05);border-top:3px solid var(--gold)}
+.kpi span{font-size:13px;color:var(--muted);font-weight:500}
+.kpi b{font-size:24px;font-weight:700;line-height:1.2;color:var(--fg)}
+.kpi b.good{color:var(--good)} .kpi b.bad{color:var(--bad)}
+@media (max-width:720px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi b{font-size:20px}}
+.scroll{border-radius:16px;box-shadow:0 6px 18px rgba(20,33,61,.05)}
+th{background:#f3f4f8;color:#5b6378;font-weight:600}
+tbody tr:hover td{background:#fafbfd}
+.sec-head h2{font-weight:700}
+button,.btn{border-radius:10px}
+button.primary,.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+.presets button[aria-pressed=true]{background:var(--accent);border-color:var(--accent)}
+.ratechip{color:#8a6c35}
+.calc-fab{background:linear-gradient(180deg,#1c2d52,#14213d);box-shadow:0 8px 20px rgba(20,33,61,.35)}
+.row.total{border-top-color:var(--gold)}
+.acct{gap:6px}
+.acct .btn.wa{padding:5px 10px;font-size:13px}

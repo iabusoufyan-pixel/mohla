@@ -223,6 +223,7 @@ def create_app():
         add_missing_columns()
         migrate_pool()
         ensure_admin()
+        import_nafith_batch()
     register(app)
     return app
 
@@ -240,6 +241,61 @@ def add_missing_columns():
                         con.execute(db.text(f"ALTER TABLE {table} ADD COLUMN {name} {typ}"))
     except Exception as e:
         print(f"*** column migration failed: {e} ***", flush=True)
+
+
+# سندات نافذ (٧ ديسمبر 2026): الاسم، رقم السند، المبلغ، الجوال، تاريخ الاستحقاق إن وُجد
+NAFITH_BATCH = [
+    ("محمد الشمري", "1006122632281828", 685, "0533526235", None),
+    ("عمر اليحي", "1006122632274247", 1985, "0530022299", None),
+    ("مصعب قروان", "1004122632233892", 1335, "0504658354", None),
+    ("عبدالعزيز عسيري", "1028112632056144", 1985, "0535343126", None),
+    ("طارق الخليوي", "1025112631999342", 1300, "0539189059", None),
+    ("عبدالله الشمري", "1025112631993123", 1300, "0545452524", None),
+    ("فايز الرشيدي", "1024112631971999", 1200, "0536911210", "2026-11-27"),
+]
+
+
+def _norm_name(s):
+    s = re.sub(r"[\u064B-\u0652\u0640]", "", s or "")
+    s = s.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا").replace("ة", "ه").replace("ى", "ي")
+    return re.sub(r"\s+", "", s)
+
+
+def import_nafith_batch():
+    """مرة واحدة: يسجّل عملاء سندات نافذ أو يكمل بياناتهم دون تكرار."""
+    key = "import_nafith_20261207"
+    if db.session.get(Setting, key):
+        return
+    try:  # حجز المفتاح أولًا حتى لا يكرر عاملان الاستيراد معًا
+        db.session.add(Setting(key=key, value="1"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        return
+    try:
+        pool = Client.query.filter(Client.partner_id.is_(None)).all()
+        for name, bond_no, amount, phone, due_date in NAFITH_BATCH:
+            c = next((x for x in pool if (x.bond_no or "").strip() == bond_no), None)
+            if c is None:
+                c = next((x for x in pool if x.name and _norm_name(x.name) == _norm_name(name)), None)
+            if c is None:
+                top = max([x.slot for x in pool] or [0])
+                c = Client(partner_id=None, slot=top + 1, name=name, paid=False)
+                db.session.add(c)
+                pool.append(c)
+            if not (c.name or "").strip():
+                c.name = name
+            c.bond_no, c.phone = bond_no, phone
+            if due_date and not c.due_date:
+                c.due_date = due_date
+            if c.taken is None and c.due is None:
+                c.due = float(amount)  # مبلغ السند؛ يُعاد حسابه إذا أُدخل المأخوذ
+        db.session.commit()
+    except Exception as e:
+        db.session.rollback()
+        db.session.query(Setting).filter_by(key=key).delete()
+        db.session.commit()
+        print(f"*** nafith import failed: {e} ***", flush=True)
 
 
 def migrate_pool():

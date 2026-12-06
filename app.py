@@ -224,6 +224,7 @@ def create_app():
         migrate_pool()
         ensure_admin()
         import_nafith_batch()
+        fix_fayez_20261207()
     register(app)
     return app
 
@@ -296,6 +297,42 @@ def import_nafith_batch():
         db.session.query(Setting).filter_by(key=key).delete()
         db.session.commit()
         print(f"*** nafith import failed: {e} ***", flush=True)
+
+
+def fix_fayez_20261207():
+    """مرة واحدة: فايز الرشيدي، الأولى أخذ 1000 وسدّد 1200، والثانية أخذ 2000 والسداد 2600."""
+    key = "fix_fayez_20261207"
+    if db.session.get(Setting, key):
+        return
+    try:
+        db.session.add(Setting(key=key, value="1"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        return
+    try:
+        pool = Client.query.filter(Client.partner_id.is_(None)).all()
+        first = next((x for x in pool if (x.bond_no or "").strip() == "1024112631971999"), None)
+        if first is None:
+            first = next((x for x in pool if _norm_name(x.name) == _norm_name("فايز الرشيدي")), None)
+        if first is None:
+            first = Client(partner_id=None, slot=max([x.slot for x in pool] or [0]) + 1, name="فايز الرشيدي",
+                           phone="0536911210", bond_no="1024112631971999", due_date="2026-11-27")
+            db.session.add(first)
+            pool.append(first)
+        first.taken, first.due, first.rate, first.paid = 1000.0, 1200.0, 20.0, True
+        rate = 30.0
+        second = Client(partner_id=None, slot=max(x.slot for x in pool) + 1, name="فايز الرشيدي",
+                        phone=first.phone or "0536911210", taken=2000.0, due=2600.0, rate=rate, paid=False)
+        db.session.add(second)
+        db.session.add(Notice(at=datetime.now(KSA).strftime("%Y-%m-%d %H:%M"), amount=2000.0,
+                              text="عميل جديد في الصندوق بمبلغ 2,000 ريال"))
+        db.session.commit()
+    except Exception as e:
+        db.session.rollback()
+        db.session.query(Setting).filter_by(key=key).delete()
+        db.session.commit()
+        print(f"*** fayez fix failed: {e} ***", flush=True)
 
 
 def migrate_pool():
@@ -753,7 +790,7 @@ def register(app):
     def rate_apply():
         r = get_rate()
         n = 0
-        q = Client.query.filter(Client.taken.isnot(None), Client.partner_id.is_(None))
+        q = Client.query.filter(Client.taken.isnot(None), Client.partner_id.is_(None), Client.paid.isnot(True))
         for c in q:
             d = due_of(c.taken, r)
             if c.due != d or c.rate != r:

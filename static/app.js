@@ -169,11 +169,17 @@
     $('p-pshare').textContent=fmt(Math.round(p0.profit*S.share)/100);$('p-pcoll').textContent=fmt(Math.round(p0.collected*S.share)/100);
     $('th-share').textContent='نصيبه من الربح المتوقع ('+S.share+'٪)';
   }
+  function partnerMsg(name,url){
+    return ['السلام عليكم ورحمة الله'+(name?' يا '+name:'')+' 🤍','','حياك الله شريكًا في سعة الشمال 🌟','','هذا رابط صفحتك الخاصة:',url,'',
+      'فيها رأس مالك ونسبتك من الصندوق ونصيبك من الربح، وتتحدّث تلقائيًا.','',
+      '📱 أضفها لجوالك وفعّل الإشعارات ليصلك تنبيه عند كل عميل جديد، والطريقة مشروحة في الصفحة.','',
+      '🔒 الرابط خاص بك، فلا ترسله لأحد.','','نسأل الله البركة لنا ولك.'].join('\n');
+  }
   async function partnerLink(p,renew,how){
     try{
       const j=await run('l'+p.id,()=>api('POST','/api/partner/'+p.id+'/link',renew?{renew:true}:{}));
       p.link=j.link;const url=location.origin+'/p/'+j.link;
-      if(how==='wa'){window.open('https://wa.me/?text='+encodeURIComponent('حياك الله '+(p.name||'')+'، هذا رابط صفحتك في سعة الشمال (رأس مالك ونصيبك من الربح):\n'+url),'_blank','noopener')}
+      if(how==='wa'){window.open('https://wa.me/?text='+encodeURIComponent(partnerMsg(p.name,url)),'_blank','noopener')}
       else{try{await navigator.clipboard.writeText(url);setStatus('نُسخ رابط صفحة '+(p.name||'الشريك'))}catch(e){prompt('انسخ الرابط',url)}}
       refresh();
     }catch(e){}

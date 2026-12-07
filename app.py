@@ -232,6 +232,7 @@ def create_app():
         fix_fayez_20261207()
         import_nafith_batch(NAFITH_BATCH_2, "import_nafith_20261207b")
         apply_bond_fee_20261207()
+        set_due_dates_20261207()
     register(app)
     return app
 
@@ -368,6 +369,34 @@ def apply_bond_fee_20261207():
         db.session.query(Setting).filter_by(key=key).delete()
         db.session.commit()
         print(f"*** bond fee migration failed: {e} ***", flush=True)
+
+
+def set_due_dates_20261207():
+    """مرة واحدة: السداد يوم 27 ديسمبر، إلا فايز ومهند وطارق ففي 1 يناير (للعملاء غير المسدِّدين)."""
+    key = "due_dates_20261207"
+    if db.session.get(Setting, key):
+        return
+    try:
+        db.session.add(Setting(key=key, value="1"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        return
+    try:
+        first = {_norm_name(n) for n in ("فايز الرشيدي", "مهند الحميد", "طارق الخليوي")}
+        late_m = {_norm_name(n) for n in ("محمد الشمري", "عمر اليحي", "مصعب قروان", "عبدالعزيز عسيري", "عبدالله الشمري")}
+        for c in Client.query.filter(Client.partner_id.is_(None), Client.paid.isnot(True)):
+            k = _norm_name(c.name)
+            if k in first:
+                c.due_date = "2027-01-01"
+            elif k in late_m:
+                c.due_date = "2026-12-27"
+        db.session.commit()
+    except Exception as e:
+        db.session.rollback()
+        db.session.query(Setting).filter_by(key=key).delete()
+        db.session.commit()
+        print(f"*** due dates migration failed: {e} ***", flush=True)
 
 
 def migrate_pool():

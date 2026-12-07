@@ -225,6 +225,7 @@ def create_app():
         ensure_admin()
         import_nafith_batch()
         fix_fayez_20261207()
+        import_nafith_batch(NAFITH_BATCH_2, "import_nafith_20261207b")
     register(app)
     return app
 
@@ -262,9 +263,14 @@ def _norm_name(s):
     return re.sub(r"\s+", "", s)
 
 
-def import_nafith_batch():
-    """مرة واحدة: يسجّل عملاء سندات نافذ أو يكمل بياناتهم دون تكرار."""
-    key = "import_nafith_20261207"
+NAFITH_BATCH_2 = [
+    ("مهند الحميد", "1007122632310612", 1985, "0508129478", None),
+]
+
+
+def import_nafith_batch(batch=None, key="import_nafith_20261207"):
+    """مرة واحدة لكل دفعة: يسجّل عملاء سندات نافذ أو يكمل بياناتهم دون تكرار."""
+    batch = NAFITH_BATCH if batch is None else batch
     if db.session.get(Setting, key):
         return
     try:  # حجز المفتاح أولًا حتى لا يكرر عاملان الاستيراد معًا
@@ -275,7 +281,7 @@ def import_nafith_batch():
         return
     try:
         pool = Client.query.filter(Client.partner_id.is_(None)).all()
-        for name, bond_no, amount, phone, due_date in NAFITH_BATCH:
+        for name, bond_no, amount, phone, due_date in batch:
             c = next((x for x in pool if (x.bond_no or "").strip() == bond_no), None)
             if c is None:
                 c = next((x for x in pool if x.name and _norm_name(x.name) == _norm_name(name)), None)

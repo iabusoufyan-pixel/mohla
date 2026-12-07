@@ -47,10 +47,11 @@
   const pctOf=cap=>S.totalCap?cap/S.totalCap:0;
   const pctTxt=cap=>Math.round(pctOf(cap)*1000)/10+'٪';
   function pool(){
-    let taken=0,due=0,paid=0,paidTaken=0,out=0,n=0;
-    for(const c of S.clients){if(!(c.name||c.taken||c.due))continue;n++;const t=+c.taken||0,d=+c.due||0;taken+=t;due+=d;
-      if(c.paid){paid+=d;paidTaken+=t}else out+=t}
-    return {n,taken,due,paid,profit:due-taken,collected:paid-paidTaken,out};
+    let taken=0,due=0,paid=0,out=0,n=0,fees=0,profit=0,got=0;
+    for(const c of S.clients){if(!(c.name||c.taken||c.due))continue;n++;const t=+c.taken||0,d=+c.due||0,f=+c.fee||0;taken+=t;due+=d;fees+=f;
+      const pr=c.taken!=null?d-t-f:0;profit+=pr;   // لا ربح قبل معرفة المأخوذ
+      if(c.paid){paid+=d;got+=pr}else out+=t}
+    return {n,taken,due,paid,fees,profit,collected:got,out};
   }
   const today=()=>new Date(Date.now()+3*3600e3).toISOString().slice(0,10);
   const isLate=c=>!c.paid&&c.dueDate&&c.dueDate<today();
@@ -251,12 +252,12 @@
       setVal(r.bond,d.bondNo);setVal(r.date,d.dueDate);
       updateRow(slot);
     });
-    let taken=0,due=0,paid=0;for(const c of S.clients){taken+=+c.taken||0;due+=+c.due||0;if(c.paid)paid+=+c.due||0}
-    $('c-taken').textContent=fmt(taken);$('c-due').textContent=fmt(due);$('c-profit').textContent=fmt(due-taken);$('c-paid').textContent=fmt(paid);
+    let taken=0,due=0,paid=0,prof=0;for(const c of S.clients){taken+=+c.taken||0;due+=+c.due||0;if(c.taken!=null)prof+=(+c.due||0)-(+c.taken||0)-(+c.fee||0);if(c.paid)paid+=+c.due||0}
+    $('c-taken').textContent=fmt(taken);$('c-due').textContent=fmt(due);$('c-profit').textContent=fmt(prof);$('c-paid').textContent=fmt(paid);
   }
   function updateRow(slot){
     const r=cRows.get(slot);if(!r) return;const d=clientAt(0,slot)||{};
-    const has=d.taken!=null&&d.due!=null;const p=(+d.due||0)-(+d.taken||0);
+    const has=d.taken!=null&&d.due!=null;const p=(+d.due||0)-(+d.taken||0)-(+d.fee||0);
     setVal(r.due,d.due);
     r.profit.textContent=has?fmt(p):'';r.profit.classList.toggle('pos',has&&p>0);r.profit.classList.toggle('neg',has&&p<0);
     const link=waLink(d.phone);
@@ -282,10 +283,11 @@
   });
 
   /* ---------- new client ---------- */
+  const BOND_COST=40;   // رسم السند 75 من الصندوق، يعود منه 35 مع السداد
   function newCalc(){
     const t=$('n-taken').value===''?null:+$('n-taken').value;
     const d=t==null?0:Math.round(t*(1+S.rate/100)*100)/100;
-    $('n-due').textContent=fmt(d);$('n-profit').textContent=fmt(t==null?0:d-t);$('n-rate').textContent='نسبة الربح '+S.rate+'٪';
+    $('n-due').textContent=fmt(d);$('n-profit').textContent=fmt(t==null?0:d-t-BOND_COST);$('n-rate').textContent='نسبة الربح '+S.rate+'٪';
   }
   $('n-taken').addEventListener('input',newCalc);
   $('new-form').addEventListener('submit',async e=>{

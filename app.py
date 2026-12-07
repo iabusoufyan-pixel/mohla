@@ -65,6 +65,7 @@ class Client(db.Model):
     bond_type = db.Column(db.String(60), nullable=True)
     bond_no = db.Column(db.String(60), nullable=True)  # رقم السند
     due_date = db.Column(db.String(10), nullable=True)  # تاريخ السداد YYYY-MM-DD
+    fee = db.Column(db.Float, nullable=True)  # صافي رسم السند على الصندوق (يُخصم من الربح قبل القسمة)
     __table_args__ = (db.UniqueConstraint("partner_id", "slot"),)
 
 
@@ -97,6 +98,10 @@ def get_rate():
     except (TypeError, ValueError):
         return DEFAULT_RATE
 
+
+# رسم إنشاء السند في نافذ 75 ريالًا من مال الصندوق، يعود منها 35 مع سداد العميل؛ والصافي 40 مصروف
+BOND_FEE, BOND_FEE_CLIENT = 75.0, 35.0
+BOND_COST = BOND_FEE - BOND_FEE_CLIENT
 
 DEFAULT_SHARE = 50.0  # نصيب الشريك من الربح، والباقي للتشغيل
 
@@ -174,7 +179,7 @@ def notify_new_client(amount):
         return
     rate, share = get_rate(), get_share()
     total = db.session.query(db.func.coalesce(db.func.sum(Partner.capital), 0)).scalar() or 0
-    profit = amount * rate / 100
+    profit = amount * rate / 100 - BOND_COST
     db.session.add(Notice(at=datetime.now(KSA).strftime("%Y-%m-%d %H:%M"), amount=amount,
                           text=f"عميل جديد في الصندوق بمبلغ {amount:,.0f} ريال"))
     db.session.commit()
@@ -226,6 +231,7 @@ def create_app():
         import_nafith_batch()
         fix_fayez_20261207()
         import_nafith_batch(NAFITH_BATCH_2, "import_nafith_20261207b")
+        apply_bond_fee_20261207()
     register(app)
     return app
 
@@ -234,7 +240,7 @@ def add_missing_columns():
     """يضيف الأعمدة الجديدة لقاعدة بيانات موجودة من قبل."""
     try:
         insp = db.inspect(db.engine)
-        for table, adds in (("client", (("bond_no", "VARCHAR(60)"), ("due_date", "VARCHAR(10)"))),
+        for table, adds in (("client", (("bond_no", "VARCHAR(60)"), ("due_date", "VARCHAR(10)"), ("fee", "FLOAT"))),
                             ("partner", (("view_token", "VARCHAR(40)"),))):
             cols = {c["name"] for c in insp.get_columns(table)}
             for name, typ in adds:
@@ -341,6 +347,29 @@ def fix_fayez_20261207():
         print(f"*** fayez fix failed: {e} ***", flush=True)
 
 
+def apply_bond_fee_20261207():
+    """مرة واحدة: رسم السند من مال الصندوق على العملاء الحاليين غير المسدَّدين."""
+    key = "bond_fee_20261207"
+    if db.session.get(Setting, key):
+        return
+    try:
+        db.session.add(Setting(key=key, value="1"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        return
+    try:
+        for c in Client.query.filter(Client.partner_id.is_(None)):
+            if (c.name or c.taken or c.due) and not c.paid and c.fee is None:
+                c.fee = BOND_COST
+        db.session.commit()
+    except Exception as e:
+        db.session.rollback()
+        db.session.query(Setting).filter_by(key=key).delete()
+        db.session.commit()
+        print(f"*** bond fee migration failed: {e} ***", flush=True)
+
+
 def migrate_pool():
     """مرة واحدة: يجمع عملاء كل الشركاء في صندوق واحد مشترك."""
     if db.session.get(Setting, "pooled"):
@@ -385,20 +414,23 @@ def _pool_clients():
 
 
 def pool_stats():
-    taken = due = paid_due = paid_taken = out_taken = 0.0
+    taken = due = paid_due = paid_taken = out_taken = fees = paid_fees = profit = got = 0.0
     n = 0
     for c in Client.query.filter(Client.partner_id.is_(None)):
         if not (c.name or c.taken or c.due):
             continue
         n += 1
         t, d = c.taken or 0, c.due or 0
-        taken += t; due += d
+        taken += t; due += d; fees += c.fee or 0
+        pr = (d - t - (c.fee or 0)) if c.taken is not None else 0  # لا ربح قبل معرفة المأخوذ
+        profit += pr
         if c.paid:
-            paid_due += d; paid_taken += t
+            paid_due += d; paid_taken += t; paid_fees += c.fee or 0; got += pr
         else:
             out_taken += t
     return {"n": n, "taken": taken, "due": due, "paid": paid_due,
-            "profit": due - taken, "profit_collected": paid_due - paid_taken, "outstanding": out_taken}
+            "fees": fees, "profit": profit, "profit_collected": got,
+            "outstanding": out_taken}
 
 
 def partner_figures(p):
@@ -494,7 +526,7 @@ def mask(v, head, tail):
 def client_json(c, partner_view=False):
     d = {"slot": c.slot, "name": c.name or "", "nid": c.nid or "", "taken": c.taken, "due": c.due,
          "rate": c.rate, "phone": c.phone or "", "paid": bool(c.paid), "bond": c.id if c.bond_type else None,
-         "bondType": c.bond_type or "", "bondNo": c.bond_no or "", "dueDate": c.due_date or ""}
+         "bondType": c.bond_type or "", "bondNo": c.bond_no or "", "dueDate": c.due_date or "", "fee": c.fee}
     if partner_view:  # الشريك لا يرى الجوال ولا الهوية كاملة
         d["phone"] = mask(c.phone, 3, 2)
         d["nid"] = mask(c.nid, 0, 4)
@@ -710,6 +742,8 @@ def register(app):
         if "taken" in d:
             fresh = not c.taken and bool(num(d["taken"]))
             c.taken = num(d["taken"])
+            if fresh and c.fee is None:
+                c.fee = BOND_COST
             r = get_rate()
             c.rate = r if c.taken is not None else None
             c.due = due_of(c.taken, r)
@@ -726,6 +760,7 @@ def register(app):
         c = Client(partner_id=None, slot=top + 1, name=text(d.get("name"), 160), nid=text(d.get("nid"), 40), bond_no=text(d.get("bond_no"), 60), due_date=date_str(d.get("due_date")),
                    phone=text(d.get("phone"), 40), paid=False)
         c.taken = num(d.get("taken"))
+        c.fee = BOND_COST
         if c.taken is not None:
             c.rate = get_rate()
             c.due = due_of(c.taken, c.rate)

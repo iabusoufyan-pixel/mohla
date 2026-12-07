@@ -97,15 +97,65 @@ main{padding:0 max(18px,env(safe-area-inset-right,0px)) 40px max(18px,env(safe-a
 .steps .k svg{width:14px;height:14px;stroke:var(--navy);fill:none;stroke-width:2}
 .gbtn{margin-top:8px;font:inherit;font-size:14px;font-weight:600;border:0;border-radius:12px;padding:9px 16px;background:var(--navy);color:var(--paper);cursor:pointer}
 .gbtn:disabled{opacity:.6}
+.golink{display:flex;align-items:center;gap:12px;background:#fff;border-radius:18px;padding:14px 16px;border:1px solid var(--line);margin-top:14px;color:inherit;text-decoration:none}
+.golink .ic{width:40px;height:40px;border-radius:12px;background:var(--bg);display:grid;place-items:center;flex:none;font-size:20px}
+.golink .tx{flex:1;font-size:15px;font-weight:600}.golink .tx small{display:block;color:var(--muted);font-size:12px;font-weight:500}
+.golink .ar{color:var(--gold);font-size:20px}
+.back{display:inline-flex;align-items:center;gap:6px;color:var(--paper);text-decoration:none;font-size:14px;margin-top:18px;opacity:.85}
+.cl{background:#fff;border-radius:18px;border:1px solid var(--line);margin-top:14px;overflow:hidden}
+.cl h2{font-size:15px;padding:14px 16px 10px;display:flex;justify-content:space-between;align-items:baseline}
+.cl h2 small{color:var(--muted);font-weight:500;font-size:12px}
+.cr{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:12px 16px;border-top:1px solid var(--line)}
+.cr .n{font-weight:600;font-size:15px}
+.cr .ph{font-size:12.5px;color:var(--muted);direction:ltr;text-align:right}
+.cr .amt{text-align:left;font-weight:700;font-size:15px}
+.cr .amt small{font-weight:500;color:var(--muted);font-size:11px;margin-inline-start:3px}
+.cr .mt{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12.5px;color:var(--muted);margin-top:4px}
+.cr .mine b{color:var(--good)}
+.st{font-size:11.5px;font-weight:600;border-radius:99px;padding:2px 9px;background:var(--bg);color:var(--navy)}
+.st.ok{background:#e4f3ea;color:var(--good)}.st.late{background:#f8e7e4;color:var(--bad)}
+.cr.is-paid{opacity:.62}
+.empty{padding:16px;color:var(--muted);font-size:14px;text-align:center}
 .note a{color:var(--gold);font-weight:600}
 </style>
 </head>
 <body>
 <header><div class="in">
   <div class="brand"><img src="{{ url_for('static', filename='logo.svg') }}" alt=""><div>سعة الشمال<small>دفتر مهلة · صفحة الشريك</small></div></div>
+  {% if view == 'clients' %}
+  <a class="back" href="/p/{{ token }}">→ صفحتي</a>
+  <div class="hello">عملاء الصندوق<b>{{ open_n }} عميل قائم</b></div>
+  {% else %}
   <div class="hello">مرحبًا<b>{{ m.name or 'شريكنا' }}</b></div>
+  {% endif %}
 </div></header>
 <main><div class="in">
+  {% if view == 'clients' %}
+  <section class="hero">
+    <div class="l">نصيبك من الربح المتوقع</div>
+    <div class="v num">{{ m.share_expected|num }}<span>ريال</span></div>
+    <div class="s"><span>من نسبتك {{ m.pct }}٪ من الصندوق</span><span>بعد خصم رسوم السندات</span></div>
+  </section>
+  <section class="cl">
+    <h2>العملاء <small>الأرقام مخفية حفظًا لخصوصيتهم</small></h2>
+    {% for r in rows %}
+    <div class="cr{% if r.paid %} is-paid{% endif %}">
+      <div><div class="n">{{ r.name }}</div><div class="ph num">{{ r.phone }}</div></div>
+      <div class="amt num">{% if r.taken is not none %}{{ r.taken|num }}<small>ريال</small>{% else %}<small>—</small>{% endif %}</div>
+      <div class="mt">
+        <span>{% if r.paid %}<span class="st ok">مسدَّد</span>{% elif r.late %}<span class="st late">متأخر</span>{% else %}<span class="st">قائم</span>{% endif %}{% if r.date %} · السداد <span class="num">{{ r.date }}</span>{% endif %}</span>
+        <span class="mine">{% if r.mine is not none %}نصيبك <b class="num">{{ r.mine|num }}</b>{% else %}يُحدَّد قريبًا{% endif %}</span>
+      </div>
+    </div>
+    {% else %}
+    <div class="empty">لا يوجد عملاء بعد.</div>
+    {% endfor %}
+  </section>
+  <p class="note">يظهر هنا مبلغ كل عميل ونصيبك وحدك من ربحه، دون أرقام الجوال الكاملة.</p>
+</div></main>
+</body>
+</html>
+  {% else %}
   <section class="hero">
     <div class="l">نصيبك من الربح المتوقع</div>
     <div class="v num">{{ m.share_expected|num }}<span>ريال</span></div>
@@ -134,6 +184,7 @@ main{padding:0 max(18px,env(safe-area-inset-right,0px)) 40px max(18px,env(safe-a
     <div class="tx"><span>الإشعارات مفعّلة ✓</span><small>يصلك تنبيه عند إضافة عميل جديد.</small></div>
     <button type="button" class="off" id="bell-b">إيقاف</button>
   </div>
+  <a class="golink" href="/p/{{ token }}/clients"><span class="ic">👥</span><span class="tx">عملاء الصندوق<small>{{ n_clients }} عميل · مبالغهم ونصيبك من ربح كل واحد</small></span><span class="ar">‹</span></a>
   {% if notices %}
   <section class="feed"><h2>آخر التحديثات</h2><ul>
     {% for n in notices %}<li><span>{{ n.text }}</span><time>{{ n.at }}</time></li>{% endfor %}
@@ -210,3 +261,4 @@ main{padding:0 max(18px,env(safe-area-inset-right,0px)) 40px max(18px,env(safe-a
 </script>
 </body>
 </html>
+{% endif %}

@@ -635,8 +635,35 @@ def register(app):
     def partner_page(token):
         p = partner_by_token(token)
         notices = Notice.query.order_by(Notice.id.desc()).limit(6).all()
+        n_clients = sum(1 for c in Client.query.filter(Client.partner_id.is_(None)) if c.name or c.taken or c.due)
         resp = app.make_response(render_template("partner.html", m=partner_figures(p), rate=get_rate(), share=get_share(),
-                                                 token=token, notices=notices, vapid=vapid_keys()[1]))
+                                                 token=token, notices=notices, vapid=vapid_keys()[1], n_clients=n_clients))
+        resp.headers["X-Robots-Tag"] = "noindex, nofollow"
+        resp.headers["Cache-Control"] = "no-store"
+        resp.headers["Referrer-Policy"] = "no-referrer"
+        return resp
+
+    @app.route("/p/<token>/clients")
+    def partner_clients(token):
+        """صفحة اختيارية للشريك: العملاء بلا أرقام كاملة ولا واتساب، ونصيبه وحده من ربح كل عميل."""
+        p = partner_by_token(token)
+        m = partner_figures(p)
+        share, pct = get_share(), m["pct"] / 100
+        today = datetime.now(KSA).strftime("%Y-%m-%d")
+        rows = []
+        for c in Client.query.filter(Client.partner_id.is_(None)).order_by(Client.slot):
+            if not (c.name or c.taken or c.due):
+                continue
+            mine = None
+            if c.taken is not None and c.due is not None:
+                mine = round((c.due - c.taken - (c.fee or 0)) * share / 100 * pct, 2)
+            late = not c.paid and bool(c.due_date) and c.due_date < today
+            rows.append({"name": c.name or "عميل", "phone": mask(c.phone, 3, 2), "taken": c.taken,
+                         "date": c.due_date or "", "paid": bool(c.paid), "late": late, "mine": mine})
+        rows.sort(key=lambda r: (r["paid"], not r["late"], r["date"] or "9999"))
+        resp = app.make_response(render_template("partner.html", m=m, rate=get_rate(), share=share, token=token,
+                                                 notices=[], vapid=vapid_keys()[1], view="clients", rows=rows,
+                                                 open_n=sum(1 for r in rows if not r["paid"])))
         resp.headers["X-Robots-Tag"] = "noindex, nofollow"
         resp.headers["Cache-Control"] = "no-store"
         resp.headers["Referrer-Policy"] = "no-referrer"

@@ -46,12 +46,14 @@
   const clientAt=(_,slot)=>S.clients.find(c=>c.slot===slot);
   const pctOf=cap=>S.totalCap?cap/S.totalCap:0;
   const pctTxt=cap=>Math.round(pctOf(cap)*1000)/10+'٪';
+  const BOND_FEE=75,BOND_FEE_CLIENT=35;   // رسم السند من الصندوق، ويسترد من العميل 35 مع السداد
   function pool(){
-    let taken=0,due=0,paid=0,out=0,n=0,fees=0,profit=0,got=0;
-    for(const c of S.clients){if(!(c.name||c.taken||c.due))continue;n++;const t=+c.taken||0,d=+c.due||0,f=+c.fee||0;taken+=t;due+=d;fees+=f;
-      const pr=c.taken!=null?d-t-f:0;profit+=pr;   // لا ربح قبل معرفة المأخوذ
-      if(c.paid){paid+=d;got+=pr}else out+=t}
-    return {n,taken,due,paid,fees,profit,collected:got,out};
+    let taken=0,due=0,paid=0,out=0,n=0,gross=0,grossPaid=0,fees=0,paidFees=0,bonds=0,bondsPaid=0;
+    for(const c of S.clients){if(!(c.name||c.taken||c.due))continue;n++;const t=+c.taken||0,d=+c.due||0;taken+=t;due+=d;
+      const g=c.taken!=null?d-t:0;gross+=g;const hasFee=c.fee!=null;if(hasFee){bonds++;fees+=+c.fee}
+      if(c.paid){paid+=d;grossPaid+=g;if(hasFee){bondsPaid++;paidFees+=+c.fee}}else out+=t}
+    return {n,taken,due,paid,out,gross,fees,profit:gross-fees,collected:grossPaid-paidFees,
+      bonds,feePaid:bonds*BOND_FEE,feeBack:bondsPaid*BOND_FEE_CLIENT,feeWait:(bonds-bondsPaid)*BOND_FEE_CLIENT};
   }
   const today=()=>new Date(Date.now()+3*3600e3).toISOString().slice(0,10);
   const isLate=c=>!c.paid&&c.dueDate&&c.dueDate<today();
@@ -106,11 +108,17 @@
         ['مجموع رؤوس الأموال',fmt(S.totalCap)],
         ['عند العملاء حاليًا (لم يُسدَّد)',fmt(p.out),'bad'],
         ['المطلوب من العملاء',fmt(p.due),'gold'],
-        ['الربح المتوقع',fmt(p.profit),'good'],
+        ['الربح قبل رسوم السندات',fmt(p.gross)],
+        ['ناقص صافي رسوم السندات',fmt(-p.fees),'bad','sub'],
+        ['الربح المتوقع (الصافي)',fmt(p.profit),'good'],
         ['نصيب الشركاء ('+S.share+'٪)',fmt(ps),'good','sub'],
         ['نصيب التشغيل ('+(100-S.share)+'٪)',fmt(p.profit-ps),'','sub'],
         ['المسدَّد حتى الآن',fmt(p.paid)],
         ['منه ربح محصّل',fmt(p.collected),'good','sub'],
+        ['رسوم السندات ('+p.bonds+' سند): مدفوع للمنصة',fmt(p.feePaid)],
+        ['مسترد من العملاء المسدِّدين',fmt(p.feeBack),'good','sub'],
+        ['ينتظر الاسترداد مع السداد',fmt(p.feeWait),'gold','sub'],
+        ['صافي المصروف على الصندوق',fmt(p.fees),'bad','sub'],
         ['المتاح في الصندوق من رأس المال',fmt(S.totalCap-p.out),'','total'],
       ]);
       header('المتاح في الصندوق',S.totalCap-p.out);
@@ -125,7 +133,9 @@
         ['نسبتك من مجموع رأس المال',m.pct+'٪','gold'],
         ['المصروف من رأس مالك حاليًا',fmt(m.deployed),'bad'],
         ['المتاح من رأس مالك',fmt(m.capital-m.deployed)],
-        ['نصيبك من الربح المتوقع',fmt(m.share_expected),'good'],
+        ['نصيبك من الربح قبل رسوم السندات',fmt(m.share_gross)],
+        ['ناقص نصيبك من رسوم السندات',fmt(-m.share_fees),'bad','sub'],
+        ['نصيبك من الربح المتوقع (الصافي)',fmt(m.share_expected),'good'],
         ['نصيبك من الربح المحصّل',fmt(m.share_collected),'good','total'],
       ]);
       header('نصيبك من الربح المتوقع',m.share_expected);kpis([]);

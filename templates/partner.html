@@ -97,6 +97,8 @@ main{padding:0 max(18px,env(safe-area-inset-right,0px)) 40px max(18px,env(safe-a
 .steps .k svg{width:14px;height:14px;stroke:var(--navy);fill:none;stroke-width:2}
 .gbtn{margin-top:8px;font:inherit;font-size:14px;font-weight:600;border:0;border-radius:12px;padding:9px 16px;background:var(--navy);color:var(--paper);cursor:pointer}
 .gbtn:disabled{opacity:.6}
+.fees{display:grid;grid-template-columns:1fr auto;gap:4px 12px;margin-top:12px;padding-top:12px;border-top:1px dashed var(--line);font-size:13px;color:var(--muted)}
+.fees b{color:var(--navy);text-align:left;direction:ltr}.fees b.neg{color:var(--bad)}.fees .tot{color:var(--navy);font-weight:700}
 .golink{display:flex;align-items:center;gap:12px;background:#fff;border-radius:18px;padding:14px 16px;border:1px solid var(--line);margin-top:14px;color:inherit;text-decoration:none}
 .golink .ic{width:40px;height:40px;border-radius:12px;background:var(--bg);display:grid;place-items:center;flex:none;font-size:20px}
 .golink .tx{flex:1;font-size:15px;font-weight:600}.golink .tx small{display:block;color:var(--muted);font-size:12px;font-weight:500}
@@ -160,6 +162,11 @@ main{padding:0 max(18px,env(safe-area-inset-right,0px)) 40px max(18px,env(safe-a
     <div class="l">نصيبك من الربح المتوقع</div>
     <div class="v num">{{ m.share_expected|num }}<span>ريال</span></div>
     <div class="s"><span>المحصّل منه حتى الآن: <b class="num">{{ m.share_collected|num }}</b> ريال</span><span>نسبة الربح على العملاء {{ rate|num }}٪</span></div>
+    <div class="fees">
+      <span>نصيبك قبل رسوم السندات</span><b class="num">{{ m.share_gross|num }}</b>
+      <span>ناقص نصيبك من رسوم السندات</span><b class="num neg">{{ (0 - m.share_fees)|num }}</b>
+      <span class="tot">الصافي</span><b class="num tot">{{ m.share_expected|num }}</b>
+    </div>
   </section>
   <div class="grid">
     <div class="t"><div class="l">رأس مالك</div><div class="v num">{{ m.capital|num }}<small>ريال</small></div></div>

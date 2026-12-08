@@ -443,23 +443,29 @@ def _pool_clients():
 
 
 def pool_stats():
-    taken = due = paid_due = paid_taken = out_taken = fees = paid_fees = profit = got = 0.0
-    n = 0
+    """أرقام الصندوق. الربح الإجمالي لا يُحسب قبل معرفة المأخوذ، ورسوم السندات بند مستقل يُخصم منه."""
+    taken = due = paid_due = out_taken = gross = gross_paid = fees = paid_fees = 0.0
+    n = bonds = bonds_paid = 0
     for c in Client.query.filter(Client.partner_id.is_(None)):
         if not (c.name or c.taken or c.due):
             continue
         n += 1
         t, d = c.taken or 0, c.due or 0
-        taken += t; due += d; fees += c.fee or 0
-        pr = (d - t - (c.fee or 0)) if c.taken is not None else 0  # لا ربح قبل معرفة المأخوذ
-        profit += pr
+        taken += t; due += d
+        g = (d - t) if c.taken is not None else 0
+        gross += g
+        if c.fee is not None:
+            bonds += 1; fees += c.fee
         if c.paid:
-            paid_due += d; paid_taken += t; paid_fees += c.fee or 0; got += pr
+            paid_due += d; gross_paid += g
+            if c.fee is not None:
+                bonds_paid += 1; paid_fees += c.fee
         else:
             out_taken += t
-    return {"n": n, "taken": taken, "due": due, "paid": paid_due,
-            "fees": fees, "profit": profit, "profit_collected": got,
-            "outstanding": out_taken}
+    return {"n": n, "taken": taken, "due": due, "paid": paid_due, "outstanding": out_taken,
+            "gross": gross, "fees": fees, "profit": gross - fees, "profit_collected": gross_paid - paid_fees,
+            "bonds": bonds, "fee_paid": bonds * BOND_FEE, "fee_back": bonds_paid * BOND_FEE_CLIENT,
+            "fee_wait": (bonds - bonds_paid) * BOND_FEE_CLIENT}
 
 
 def partner_figures(p):
@@ -471,6 +477,8 @@ def partner_figures(p):
     return {
         "name": p.name or "", "capital": cap, "pct": round(pct * 100, 1),
         "deployed": round(ps["outstanding"] * pct, 2),
+        "share_gross": round(ps["gross"] * share / 100 * pct, 2),
+        "share_fees": round(ps["fees"] * share / 100 * pct, 2),
         "share_expected": round(ps["profit"] * share / 100 * pct, 2),
         "share_collected": round(ps["profit_collected"] * share / 100 * pct, 2),
     }

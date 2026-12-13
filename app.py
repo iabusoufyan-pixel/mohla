@@ -912,14 +912,14 @@ def register(app):
                 setattr(c, f, text(d[f], n))
         if "paid" in d:
             c.paid = bool(d["paid"])
+        if "fee_on" in d:  # هل على هذا السند رسم توثيق؟
+            c.fee = BOND_COST if d["fee_on"] else None
         if "due_date" in d:
             c.due_date = date_str(d["due_date"])
         fresh = False
         if "taken" in d:
             fresh = not c.taken and bool(num(d["taken"]))
             c.taken = num(d["taken"])
-            if fresh and c.fee is None:
-                c.fee = BOND_COST
             r = get_rate()
             c.rate = r if c.taken is not None else None
             c.due = due_of(c.taken, r)

@@ -242,6 +242,7 @@
         const up=(f,v)=>{
           const c={...(clientAt(0,slot)||{slot}),[f==='bond_no'?'bondNo':f==='due_date'?'dueDate':f]:v};
           if(f==='taken'){c.rate=v==null?null:S.rate;c.due=v==null?null:Math.round(v*(1+S.rate/100)*100)/100}
+          if(f==='fee_on'){c.fee=v?40:null;delete c.fee_on}
           putClient(c);updateRow(slot);refresh();
           run('c'+slot,()=>api('PUT','/api/client/'+slot,{[f]:v})).then(x=>{putClient(x);updateRow(slot)}).catch(()=>{});
         };
@@ -252,22 +253,23 @@
         r.nid.inputMode='numeric';r.nid.style.direction='ltr';r.nid.style.textAlign='right';
         r.phone.style.direction='ltr';r.phone.style.textAlign='right';r.profit.className='num calc';
         r.wa.className='btn wa';r.wa.target='_blank';r.wa.rel='noopener';r.wa.textContent='واتساب';r.wa.title='فتح محادثة العميل في واتساب';
+        r.feeOn=document.createElement('input');r.feeOn.type='checkbox';r.feeOn.setAttribute('aria-label','عليه رسم سند');r.feeOn.title='رسم سند نافذ (75، يرجع 35)';r.feeOn.addEventListener('change',()=>up('fee_on',r.feeOn.checked));
         r.paid.type='checkbox';r.paid.className='paid';r.paid.setAttribute('aria-label','تم السداد');r.paid.addEventListener('change',()=>up('paid',r.paid.checked));
         r.idx.className='idx';
         const ph=document.createElement('div');ph.className='phone';ph.append(r.phone,r.wa);
         const paidTd=td(r.paid);paidTd.className='keep';
         r.bond.style.direction='ltr';r.bond.style.textAlign='right';
-        tr.append(r.idx,td(r.name),td(ph),td(r.taken),td(r.due),td(r.date),paidTd);
+        tr.append(r.idx,td(r.name),td(ph),td(r.taken),td(r.due),td(r.date),td(r.feeOn),paidTd);
         cRows.set(slot,r);
       }
       if(tb.children[k]!==r.tr) tb.insertBefore(r.tr,tb.children[k]||null);
       r.idx.textContent=slot;
-      setVal(r.name,d.name);setVal(r.nid,d.nid);setVal(r.taken,d.taken);setVal(r.due,d.due);setVal(r.phone,d.phone);r.paid.checked=!!d.paid;
+      setVal(r.name,d.name);setVal(r.nid,d.nid);setVal(r.taken,d.taken);setVal(r.due,d.due);setVal(r.phone,d.phone);r.paid.checked=!!d.paid;r.feeOn.checked=d.fee!=null;
       setVal(r.bond,d.bondNo);setVal(r.date,d.dueDate);
       updateRow(slot);
     });
     let taken=0,due=0,paid=0,prof=0;for(const c of S.clients){taken+=+c.taken||0;due+=+c.due||0;if(c.taken!=null)prof+=(+c.due||0)-(+c.taken||0)-(+c.fee||0);if(c.paid)paid+=+c.due||0}
-    $('c-taken').textContent=fmt(taken);$('c-due').textContent=fmt(due);$('c-paid').textContent=fmt(paid);
+    $('c-taken').textContent=fmt(taken);$('c-due').textContent=fmt(due);$('c-paid').textContent=fmt(paid);$('c-fees').textContent=S.clients.filter(c=>c.fee!=null).length+' سند';
     const miss=S.clients.filter(c=>c.name&&c.taken==null&&!c.paid).map(c=>c.name),late=S.clients.filter(isLate).length;
     $('clients-note').textContent=(miss.length?'⚠️ ناقص المبلغ المأخوذ ('+miss.length+'): '+miss.join('، ')+'. ':'')+(late?'🔴 متأخر عن السداد: '+late+'. ':'')+'التعديل يُحفظ تلقائيًا.';
   }

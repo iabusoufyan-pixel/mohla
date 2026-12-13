@@ -103,9 +103,9 @@
     </div>
     <div class="scroll">
       <table style="min-width:760px">
-        <thead><tr><th>#</th><th>الاسم</th><th>الجوال</th><th>المأخوذ</th><th>المطلوب</th><th>تاريخ السداد</th><th>مسدَّد</th></tr></thead>
+        <thead><tr><th>#</th><th>الاسم</th><th>الجوال</th><th>المأخوذ</th><th>المطلوب</th><th>تاريخ السداد</th><th title="رسم سند نافذ: 75 تُدفع ويرجع 35">رسم سند</th><th>مسدَّد</th></tr></thead>
         <tbody id="clients"></tbody>
-        <tfoot><tr><td></td><td>المجموع</td><td></td><td class="num" id="c-taken">0</td><td class="num" id="c-due">0</td><td></td><td class="num" id="c-paid">0</td></tr></tfoot>
+        <tfoot><tr><td></td><td>المجموع</td><td></td><td class="num" id="c-taken">0</td><td class="num" id="c-due">0</td><td></td><td class="num" id="c-fees">0</td><td class="num" id="c-paid">0</td></tr></tfoot>
       </table>
     </div>
     <p class="note" id="clients-note">التعديل يُحفظ تلقائيًا عند الخروج من الخانة. زر واتساب يفتح محادثة العميل.</p>
@@ -237,6 +237,6 @@
 </div>
 
 <input type="file" id="file" accept="image/*,application/pdf" hidden>
-<script src="{{ url_for('static', filename='app.js') }}?v=22"></script>
+<script src="{{ url_for('static', filename='app.js') }}?v=23"></script>
 </body>
 </html>

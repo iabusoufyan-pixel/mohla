@@ -288,6 +288,7 @@ def create_app():
         apply_bond_fee_20261207()
         set_due_dates_20261207()
         import_tabby_20261213()
+        import_tabby_20261213(TABBY_BATCH_20261213B, "tabby_20261213b")
     register(app)
     return app
 
@@ -460,11 +461,11 @@ TABBY_BATCH_20261213 = [
     ("2026-12-12", "0557021982", 500, 979, 12, 95.23),
     ("2026-12-13", "0504581808", 500, 979, 4, 247.57),
 ]
+TABBY_BATCH_20261213B = [("2026-12-13", "0559789105", 2000, 2600, 12, 255.67)]
 
 
-def import_tabby_20261213():
-    """مرة واحدة: يسجّل أول عمليات تابي (دون تكرار إن سُجّلت يدويًا بنفس الجوال)."""
-    key = "tabby_20261213"
+def import_tabby_20261213(batch=None, key="tabby_20261213"):
+    """مرة واحدة: يسجّل عمليات تابي (دون تكرار إن سُجّلت يدويًا بنفس الجوال)."""
     if db.session.get(Setting, key):
         return
     try:
@@ -475,7 +476,7 @@ def import_tabby_20261213():
         return
     try:
         have = {t.note for t in TabbyOp.query}
-        for at, phone, cards, link, months, first in TABBY_BATCH_20261213:
+        for at, phone, cards, link, months, first in (batch or TABBY_BATCH_20261213):
             if phone in have:
                 continue
             db.session.add(TabbyOp(at=at, note=phone, cards=cards, link=link, months=months, first=first, received=False))

@@ -136,7 +136,7 @@ main{padding:0 max(18px,env(safe-area-inset-right,0px)) 40px max(18px,env(safe-a
   <section class="hero">
     <div class="l">نصيبك من الربح المتوقع</div>
     <div class="v num">{{ m.share_expected|num }}<span>ريال</span></div>
-    <div class="s"><span>من نسبتك {{ m.pct }}٪ من الصندوق</span><span>بعد خصم رسوم السندات</span></div>
+    <div class="s"><span>من نسبتك {{ m.pct }}٪ من الصندوق</span><span>بعد خصم المصاريف</span></div>
   </section>
   <section class="cl">
     <h2>العملاء <small>الأرقام مخفية حفظًا لخصوصيتهم</small></h2>
@@ -163,8 +163,8 @@ main{padding:0 max(18px,env(safe-area-inset-right,0px)) 40px max(18px,env(safe-a
     <div class="v num">{{ m.share_expected|num }}<span>ريال</span></div>
     <div class="s"><span>المحصّل منه حتى الآن: <b class="num">{{ m.share_collected|num }}</b> ريال</span><span>نسبة الربح على العملاء {{ rate|num }}٪</span></div>
     <div class="fees">
-      <span>نصيبك قبل رسوم السندات</span><b class="num">{{ m.share_gross|num }}</b>
-      <span>ناقص نصيبك من رسوم السندات</span><b class="num neg">{{ (0 - m.share_fees)|num }}</b>
+      <span>نصيبك قبل المصاريف</span><b class="num">{{ m.share_gross|num }}</b>
+      <span>ناقص نصيبك من المصاريف</span><b class="num neg">{{ (0 - m.share_fees)|num }}</b>
       <span class="tot">الصافي</span><b class="num tot">{{ m.share_expected|num }}</b>
     </div>
   </section>

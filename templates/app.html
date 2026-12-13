@@ -20,7 +20,7 @@
 <link rel="apple-touch-icon" href="{{ url_for('static', filename='logo.svg') }}">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@600;700&display=swap">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=17">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=18">
 </head>
 <body data-role="{{ role }}">
 <div class="band gut"><div class="band-in">
@@ -137,6 +137,30 @@
     </div>
     <div class="card"><div class="plist" id="pay-list"></div></div>
   </section>
+
+  <section class="view" id="v-exp" hidden style="display:flex;flex-direction:column;gap:18px">
+    <div class="kpis" id="ex-sum"></div>
+    <div class="card">
+      <div class="card-h"><h2>إضافة مصروف</h2></div>
+      <form id="ex-form" class="nform" novalidate>
+        <label>النوع<select id="ex-kind"><option value="first">الدفعة الأولى (تابي)</option><option value="other">مصروف آخر</option></select></label>
+        <label>التاريخ<input id="ex-date" type="date" dir="ltr"></label>
+        <label>المبلغ<input id="ex-amount" type="number" inputmode="decimal" min="0" step="any" class="num"></label>
+        <label>يرجع منه<input id="ex-back" type="number" inputmode="decimal" min="0" step="any" class="num"></label>
+        <label class="wide">البيان (اسم العميل أو الوصف)<input id="ex-note" type="text" autocomplete="off"></label>
+        <p class="note wide">الدفعة الأولى ترجع كلها مع تحويل تابي. رسوم سندات نافذ تُحسب تلقائيًا لكل عميل (75 ويرجع 35)، فلا تضفها هنا. صافي ما لا يرجع يُخصم من الربح قبل القسمة.</p>
+        <div class="err-line wide" id="ex-err"></div>
+        <div class="wide"><button class="primary" type="submit">حفظ المصروف</button></div>
+      </form>
+    </div>
+    <div class="card">
+      <div class="card-h"><h2>المصاريف</h2><span class="pill" id="ex-pill">—</span></div>
+      <div class="scroll"><table style="min-width:820px">
+        <thead><tr><th>التاريخ</th><th>النوع</th><th>البيان</th><th>المبلغ</th><th>يرجع منه</th><th>الصافي</th><th>رجع</th><th></th></tr></thead>
+        <tbody id="ex-list"></tbody>
+      </table></div>
+    </div>
+  </section>
 </div>
 
 <button type="button" class="calc-fab" id="calc-open" aria-expanded="false" aria-controls="calc">🧮 الحاسبة</button>
@@ -183,6 +207,6 @@
 </div>
 
 <input type="file" id="file" accept="image/*,application/pdf" hidden>
-<script src="{{ url_for('static', filename='app.js') }}?v=17"></script>
+<script src="{{ url_for('static', filename='app.js') }}?v=18"></script>
 </body>
 </html>

@@ -69,6 +69,25 @@ class Client(db.Model):
     __table_args__ = (db.UniqueConstraint("partner_id", "slot"),)
 
 
+class Expense(db.Model):
+    """مصروف على الصندوق: يُدفع الآن، ويرجع منه (back) لاحقًا. الصافي (amount-back) يُخصم من الربح قبل القسمة."""
+    id = db.Column(db.Integer, primary_key=True)
+    at = db.Column(db.String(10), nullable=False)  # YYYY-MM-DD
+    kind = db.Column(db.String(20), default="first")  # first: دفعة أولى (تابي) | other
+    amount = db.Column(db.Float, nullable=False, default=0)
+    back = db.Column(db.Float, nullable=False, default=0)
+    returned = db.Column(db.Boolean, default=False)
+    note = db.Column(db.String(200), default="")
+
+
+EXP_KINDS = {"first", "other"}
+
+
+def expense_json(e):
+    return {"id": e.id, "at": e.at, "kind": e.kind, "amount": e.amount, "back": e.back,
+            "returned": bool(e.returned), "note": e.note or ""}
+
+
 class Setting(db.Model):
     key = db.Column(db.String(60), primary_key=True)
     value = db.Column(db.Text)
@@ -462,8 +481,18 @@ def pool_stats():
                 bonds_paid += 1; paid_fees += c.fee
         else:
             out_taken += t
+    ex_amt = ex_back = ex_back_done = 0.0
+    for e in Expense.query:
+        ex_amt += e.amount or 0
+        ex_back += e.back or 0
+        if e.returned:
+            ex_back_done += e.back or 0
+    ex_net = ex_amt - ex_back
     return {"n": n, "taken": taken, "due": due, "paid": paid_due, "outstanding": out_taken,
-            "gross": gross, "fees": fees, "profit": gross - fees, "profit_collected": gross_paid - paid_fees,
+            "gross": gross, "fees": fees + ex_net, "bond_fees": fees, "profit": gross - fees - ex_net,
+            "profit_collected": gross_paid - paid_fees - ex_net,
+            "ex_amount": ex_amt, "ex_back": ex_back_done, "ex_wait": ex_back - ex_back_done, "ex_net": ex_net,
+            "ex_out": ex_amt - ex_back_done,
             "bonds": bonds, "fee_paid": bonds * BOND_FEE, "fee_back": bonds_paid * BOND_FEE_CLIENT,
             "fee_wait": (bonds - bonds_paid) * BOND_FEE_CLIENT}
 
@@ -617,6 +646,7 @@ def register(app):
             clients = [client_json(c) for c in Client.query.filter(Client.partner_id.is_(None)).order_by(Client.slot)]
             return jsonify(role="admin", username=u.username, rate=get_rate(), share=share,
                            total_capital=total, pool=ps, clients=clients,
+                           expenses=[expense_json(e) for e in Expense.query.order_by(Expense.at.desc(), Expense.id.desc())],
                            partners=[{"id": p.id, "name": p.name or "", "capital": p.capital, "order": p.order,
                                       "account": accounts.get(p.id), "link": p.view_token or "",
                                       "notify": subs.get(p.id, 0)} for p in partners])
@@ -868,6 +898,45 @@ def register(app):
         return resp
 
     # ---- rate (admin)
+    # ---- expenses (admin)
+    def expense_fill(e, d):
+        if "kind" in d:
+            e.kind = d["kind"] if d["kind"] in EXP_KINDS else "other"
+        if "amount" in d:
+            e.amount = max(num(d["amount"]) or 0, 0)
+        if "back" in d:
+            e.back = max(num(d["back"]) or 0, 0)
+        e.back = min(e.back or 0, e.amount or 0)
+        if "returned" in d:
+            e.returned = bool(d["returned"])
+        if "note" in d:
+            e.note = text(d["note"], 200)
+        if "at" in d:
+            e.at = date_str(d["at"]) or e.at
+
+    @app.route("/api/expense", methods=["POST"])
+    @login_required("admin")
+    def expense_new():
+        d = request.json or {}
+        e = Expense(at=date_str(d.get("at")) or datetime.now(KSA).strftime("%Y-%m-%d"), kind="first", amount=0, back=0, returned=False)
+        expense_fill(e, d)
+        if not e.amount:
+            return jsonify(error="اكتب مبلغ المصروف"), 400
+        db.session.add(e)
+        db.session.commit()
+        return jsonify(expense_json(e))
+
+    @app.route("/api/expense/<int:eid>", methods=["PUT", "DELETE"])
+    @login_required("admin")
+    def expense_edit(eid):
+        e = db.session.get(Expense, eid) or abort(404)
+        if request.method == "DELETE":
+            db.session.delete(e)
+        else:
+            expense_fill(e, request.json or {})
+        db.session.commit()
+        return jsonify(ok=True)
+
     @app.route("/api/rate", methods=["PUT"])
     @login_required("admin")
     def rate_set():

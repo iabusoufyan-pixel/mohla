@@ -9,7 +9,7 @@
   const MIN_CLIENTS=20, PRESETS=[10,20,30];
   const current='pool';  // صندوق واحد مشترك
 
-  let S={rate:30,share:50,totalCap:0,partners:[],clients:[],me:null};
+  let S={rate:30,share:50,totalCap:0,partners:[],clients:[],expenses:[],me:null};
   let tab=null, extra=0, loaded=false;
 
   /* ---------- api ---------- */
@@ -26,7 +26,7 @@
   async function load(){
     try{
       const j=await api('GET','/api/state');
-      S={rate:j.rate??30,share:j.share??50,totalCap:+j.total_capital||0,partners:j.partners||[],clients:j.clients||[],me:j.me||null};
+      S={rate:j.rate??30,share:j.share??50,totalCap:+j.total_capital||0,partners:j.partners||[],clients:j.clients||[],expenses:j.expenses||[],me:j.me||null};
       sortPartners();
       if(!loaded){loaded=true;setStatus(!ADMIN&&!S.me?'لم يُربط حسابك بشريك بعد. تواصل مع صاحب الدفتر.':'البيانات محدّثة',!ADMIN&&!S.me)}
       refresh();
@@ -52,8 +52,11 @@
     for(const c of S.clients){if(!(c.name||c.taken||c.due))continue;n++;const t=+c.taken||0,d=+c.due||0;taken+=t;due+=d;
       const g=c.taken!=null?d-t:0;gross+=g;const hasFee=c.fee!=null;if(hasFee){bonds++;fees+=+c.fee}
       if(c.paid){paid+=d;grossPaid+=g;if(hasFee){bondsPaid++;paidFees+=+c.fee}}else out+=t}
-    return {n,taken,due,paid,out,gross,fees,profit:gross-fees,collected:grossPaid-paidFees,
-      bonds,feePaid:bonds*BOND_FEE,feeBack:bondsPaid*BOND_FEE_CLIENT,feeWait:(bonds-bondsPaid)*BOND_FEE_CLIENT};
+    let exAmt=0,exBack=0,exDone=0;for(const e of S.expenses){exAmt+=+e.amount||0;exBack+=+e.back||0;if(e.returned)exDone+=+e.back||0}
+    const exNet=exAmt-exBack;
+    return {n,taken,due,paid,out,gross,bondFees:fees,fees:fees+exNet,profit:gross-fees-exNet,collected:grossPaid-paidFees-exNet,
+      bonds,feePaid:bonds*BOND_FEE,feeBack:bondsPaid*BOND_FEE_CLIENT,feeWait:(bonds-bondsPaid)*BOND_FEE_CLIENT,
+      exAmt,exDone,exWait:exBack-exDone,exNet,exOut:exAmt-exDone};
   }
   const today=()=>new Date(Date.now()+3*3600e3).toISOString().slice(0,10);
   const isLate=c=>!c.paid&&c.dueDate&&c.dueDate<today();
@@ -108,8 +111,9 @@
         ['مجموع رؤوس الأموال',fmt(S.totalCap)],
         ['عند العملاء حاليًا (لم يُسدَّد)',fmt(p.out),'bad'],
         ['المطلوب من العملاء',fmt(p.due),'gold'],
-        ['الربح قبل رسوم السندات',fmt(p.gross)],
-        ['ناقص صافي رسوم السندات',fmt(-p.fees),'bad','sub'],
+        ['الربح قبل المصاريف',fmt(p.gross)],
+        ['ناقص صافي رسوم السندات',fmt(-p.bondFees),'bad','sub'],
+        ['ناقص صافي المصاريف الأخرى',fmt(-p.exNet),'bad','sub'],
         ['الربح المتوقع (الصافي)',fmt(p.profit),'good'],
         ['نصيب الشركاء ('+S.share+'٪)',fmt(ps),'good','sub'],
         ['نصيب التشغيل ('+(100-S.share)+'٪)',fmt(p.profit-ps),'','sub'],
@@ -118,10 +122,14 @@
         ['رسوم السندات ('+p.bonds+' سند): مدفوع للمنصة',fmt(p.feePaid)],
         ['مسترد من العملاء المسدِّدين',fmt(p.feeBack),'good','sub'],
         ['ينتظر الاسترداد مع السداد',fmt(p.feeWait),'gold','sub'],
-        ['صافي المصروف على الصندوق',fmt(p.fees),'bad','sub'],
-        ['المتاح في الصندوق من رأس المال',fmt(S.totalCap-p.out),'','total'],
+        ['صافي المصروف على الصندوق',fmt(p.bondFees),'bad','sub'],
+        ['المصاريف (الدفعة الأولى وغيرها): مدفوع',fmt(p.exAmt)],
+        ['رجع منها',fmt(p.exDone),'good','sub'],
+        ['ينتظر الرجوع',fmt(p.exWait),'gold','sub'],
+        ['صافي المصروف (لا يرجع)',fmt(p.exNet),'bad','sub'],
+        ['المتاح في الصندوق من رأس المال',fmt(S.totalCap-p.out-p.exOut),'','total'],
       ]);
-      header('المتاح في الصندوق',S.totalCap-p.out);
+      header('المتاح في الصندوق',S.totalCap-p.out-p.exOut);
       const late=S.clients.filter(isLate).length;
       kpis([['مجموع رؤوس الأموال',fmt(S.totalCap),''],['عند العملاء',fmt(p.out),'bad'],['الربح المتوقع',fmt(p.profit),'good'],['متأخرون عن السداد',String(late),late?'bad':'good']]);
     }else{
@@ -133,8 +141,8 @@
         ['نسبتك من مجموع رأس المال',m.pct+'٪','gold'],
         ['المصروف من رأس مالك حاليًا',fmt(m.deployed),'bad'],
         ['المتاح من رأس مالك',fmt(m.capital-m.deployed)],
-        ['نصيبك من الربح قبل رسوم السندات',fmt(m.share_gross)],
-        ['ناقص نصيبك من رسوم السندات',fmt(-m.share_fees),'bad','sub'],
+        ['نصيبك من الربح قبل المصاريف',fmt(m.share_gross)],
+        ['ناقص نصيبك من المصاريف',fmt(-m.share_fees),'bad','sub'],
         ['نصيبك من الربح المتوقع (الصافي)',fmt(m.share_expected),'good'],
         ['نصيبك من الربح المحصّل',fmt(m.share_collected),'good','total'],
       ]);
@@ -339,9 +347,41 @@
     $('pay-pill').textContent=fmt(paid)+' من '+fmt(due);
   }
 
+  /* ---------- المصاريف ---------- */
+  const EXK={first:'الدفعة الأولى (تابي)',other:'مصروف آخر'};
+  function renderExp(){
+    const p=pool();
+    $('ex-pill').textContent=S.expenses.length+' مصروف';
+    $('ex-sum').replaceChildren(...[['مدفوع',p.exAmt,''],['رجع',p.exDone,'good'],['ينتظر الرجوع',p.exWait,'gold'],['صافي لا يرجع',p.exNet,'bad'],['رسوم السندات (تلقائي من العملاء)',p.bondFees,'bad']]
+      .map(([l,v,c])=>{const d=document.createElement('div');d.className='kpi';const a=document.createElement('span');a.textContent=l;const b=document.createElement('b');b.className='num '+c;b.textContent=fmt(v);d.append(a,b);return d}));
+    const tb=$('ex-list');tb.replaceChildren();
+    if(!S.expenses.length){const tr=document.createElement('tr');const c=td();c.colSpan=7;c.className='empty';c.textContent='لا توجد مصاريف بعد.';tr.append(c);tb.append(tr)}
+    for(const e of S.expenses){
+      const tr=document.createElement('tr');
+      const up=(f,v)=>{e[f]=v;run('e'+e.id,()=>api('PUT','/api/expense/'+e.id,{[f]:v}));refresh()};
+      const k=td();k.textContent=EXK[e.kind]||e.kind;
+      const dt=td();dt.className='num';dt.textContent=dateTxt(e.at);
+      const net=td();net.className='num calc';net.textContent=fmt((+e.amount||0)-(+e.back||0));
+      const rb=document.createElement('input');rb.type='checkbox';rb.checked=!!e.returned;rb.disabled=!(+e.back);rb.setAttribute('aria-label','رجع المبلغ');rb.addEventListener('change',()=>up('returned',rb.checked));
+      const del=document.createElement('button');del.type='button';del.className='del';del.textContent='✕';del.setAttribute('aria-label','حذف المصروف');
+      armed(del,'✕','تأكيد الحذف',()=>run('e'+e.id,()=>api('DELETE','/api/expense/'+e.id)).then(load));
+      tr.append(dt,k,td(field('w-name','text',e.note,'البيان',v=>up('note',v))),td(field('w-money','number',e.amount,'0',v=>up('amount',v||0))),
+        td(field('w-money','number',e.back,'0',v=>up('back',v||0))),net,td(rb),td(del));
+      tb.append(tr);
+    }
+  }
+  $('ex-kind').addEventListener('change',()=>{if($('ex-kind').value==='first')$('ex-back').value=$('ex-amount').value;else $('ex-back').value=''});
+  $('ex-amount').addEventListener('input',()=>{if($('ex-kind').value==='first')$('ex-back').value=$('ex-amount').value});
+  $('ex-form').addEventListener('submit',ev=>{ev.preventDefault();
+    const amount=+$('ex-amount').value||0;if(!amount){$('ex-err').textContent='اكتب مبلغ المصروف';return}
+    $('ex-err').textContent='';
+    run('exnew',()=>api('POST','/api/expense',{kind:$('ex-kind').value,amount,back:+$('ex-back').value||0,note:$('ex-note').value.trim(),at:$('ex-date').value||today()}))
+      .then(()=>{$('ex-amount').value='';$('ex-back').value='';$('ex-note').value='';load()},e=>{$('ex-err').textContent=e.message});
+  });
+
   /* ---------- tabs ---------- */
   function tabsFor(){
-    if(ADMIN) return [['summary','الملخص'],['partners','الشركاء'],['clients','العملاء'],['new','عميل جديد'],['pay','السداد']];
+    if(ADMIN) return [['summary','الملخص'],['partners','الشركاء'],['clients','العملاء'],['new','عميل جديد'],['pay','السداد'],['expenses','المصاريف']];
     return [['summary','الملخص']];
   }
   function applyTabs(){
@@ -349,13 +389,13 @@
     const box=$('tabs');const key=list.map(t=>t[0]).join();
     if(box.dataset.k!==key){box.dataset.k=key;box.replaceChildren(...list.map(([k,l])=>{const b=document.createElement('button');b.type='button';b.className='tab';b.setAttribute('role','tab');b.dataset.tab=k;b.textContent=l;b.addEventListener('click',()=>{tab=k;if(k==='new')$('n-done').hidden=true;refresh()});return b}))}
     for(const b of box.children) b.setAttribute('aria-selected',String(b.dataset.tab===tab));
-    $('v-summary').hidden=tab!=='summary';$('v-home').hidden=tab!=='partners';$('v-partner').hidden=tab!=='clients';$('v-pay').hidden=tab!=='pay';$('v-new').hidden=tab!=='new';
+    $('v-summary').hidden=tab!=='summary';$('v-home').hidden=tab!=='partners';$('v-partner').hidden=tab!=='clients';$('v-pay').hidden=tab!=='pay';$('v-new').hidden=tab!=='new';$('v-exp').hidden=tab!=='expenses';
   }
   function refresh(){
     applyTabs();renderSummary();
     $('rate-card').hidden=!ADMIN;$('share-card').hidden=!ADMIN;$('import-card').hidden=!(ADMIN&&!S.partners.length);
     if(ADMIN){
-      renderHome();if(tab==='clients')renderClients();renderPay();newCalc();
+      renderHome();if(tab==='clients')renderClients();renderPay();renderExp();newCalc();
       setVal($('share-input'),S.share);$('share-chip').textContent='الشركاء '+S.share+'٪ · التشغيل '+(100-S.share)+'٪';$('share-ops').textContent='والتشغيل '+(100-S.share)+'٪';
       setVal($('rate-input'),S.rate);$('rate-chip').textContent='الحالية '+S.rate+'٪';drawPresets($('presets'),S.rate,setRate,null);
     }

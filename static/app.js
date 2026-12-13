@@ -205,7 +205,7 @@
   let cRows=new Map();
   function slotCount(){
     const m=Math.max(0,...S.clients.map(c=>c.slot));
-    return Math.max(MIN_CLIENTS,m)+extra;
+    return Math.max(m,1)+extra;
   }
   let pendingSlot=null;
   $('file').addEventListener('change',async e=>{
@@ -257,7 +257,7 @@
         const ph=document.createElement('div');ph.className='phone';ph.append(r.phone,r.wa);
         const paidTd=td(r.paid);paidTd.className='keep';
         r.bond.style.direction='ltr';r.bond.style.textAlign='right';
-        tr.append(r.idx,td(r.name),td(r.nid),td(r.bond),td(r.taken),td(r.due),td(r.date),r.profit,td(ph),paidTd);
+        tr.append(r.idx,td(r.name),td(ph),td(r.taken),td(r.due),td(r.date),paidTd);
         cRows.set(slot,r);
       }
       if(tb.children[k]!==r.tr) tb.insertBefore(r.tr,tb.children[k]||null);
@@ -267,7 +267,9 @@
       updateRow(slot);
     });
     let taken=0,due=0,paid=0,prof=0;for(const c of S.clients){taken+=+c.taken||0;due+=+c.due||0;if(c.taken!=null)prof+=(+c.due||0)-(+c.taken||0)-(+c.fee||0);if(c.paid)paid+=+c.due||0}
-    $('c-taken').textContent=fmt(taken);$('c-due').textContent=fmt(due);$('c-profit').textContent=fmt(prof);$('c-paid').textContent=fmt(paid);
+    $('c-taken').textContent=fmt(taken);$('c-due').textContent=fmt(due);$('c-paid').textContent=fmt(paid);
+    const miss=S.clients.filter(c=>c.name&&c.taken==null&&!c.paid).map(c=>c.name),late=S.clients.filter(isLate).length;
+    $('clients-note').textContent=(miss.length?'⚠️ ناقص المبلغ المأخوذ ('+miss.length+'): '+miss.join('، ')+'. ':'')+(late?'🔴 متأخر عن السداد: '+late+'. ':'')+'التعديل يُحفظ تلقائيًا.';
   }
   function updateRow(slot){
     const r=cRows.get(slot);if(!r) return;const d=clientAt(0,slot)||{};
@@ -278,7 +280,7 @@
     if(link){r.wa.href=link;r.wa.removeAttribute('aria-disabled')}else{r.wa.removeAttribute('href');r.wa.setAttribute('aria-disabled','true')}
     r.tr.classList.toggle('is-paid',!!d.paid);r.tr.classList.toggle('late',!!isLate(d));
   }
-  $('add-client').addEventListener('click',()=>{extra++;renderClients();const r=cRows.get(slotCount());if(r)setTimeout(()=>r.name.focus(),0)});
+  $('add-client').addEventListener('click',()=>{tab='new';$('n-done').hidden=true;refresh();setTimeout(()=>$('n-name').focus(),0)});
 
   /* ---------- rate & share ---------- */
   function drawPresets(box,active,onPick,extraV){
@@ -424,15 +426,15 @@
 
   /* ---------- tabs ---------- */
   function tabsFor(){
-    if(ADMIN) return [['summary','الملخص'],['partners','الشركاء'],['clients','العملاء'],['new','عميل جديد'],['pay','السداد'],['tabby','تابي'],['expenses','المصاريف'],['settings','الإعدادات']];
+    if(ADMIN) return [['summary','الملخص'],['clients','العملاء'],['tabby','تابي'],['partners','الشركاء'],['settings','الإعدادات']];
     return [['summary','الملخص']];
   }
   function applyTabs(){
-    const list=tabsFor();if(!list.some(t=>t[0]===tab)) tab='summary';
+    const list=tabsFor();if(!list.some(t=>t[0]===tab)&&!(ADMIN&&tab==='new')) tab='summary';
     const box=$('tabs');const key=list.map(t=>t[0]).join();
     if(box.dataset.k!==key){box.dataset.k=key;box.replaceChildren(...list.map(([k,l])=>{const b=document.createElement('button');b.type='button';b.className='tab';b.setAttribute('role','tab');b.dataset.tab=k;b.textContent=l;b.addEventListener('click',()=>{tab=k;if(k==='new')$('n-done').hidden=true;refresh()});return b}))}
     for(const b of box.children) b.setAttribute('aria-selected',String(b.dataset.tab===tab));
-    $('v-summary').hidden=tab!=='summary';$('v-home').hidden=tab!=='partners';$('v-partner').hidden=tab!=='clients';$('v-pay').hidden=tab!=='pay';$('v-new').hidden=tab!=='new';$('v-exp').hidden=tab!=='expenses';$('v-tabby').hidden=tab!=='tabby';$('v-settings').hidden=tab!=='settings';
+    $('v-summary').hidden=tab!=='summary';$('v-home').hidden=tab!=='partners';$('v-partner').hidden=tab!=='clients';$('v-pay').hidden=true;$('v-new').hidden=tab!=='new';$('v-exp').hidden=tab!=='settings';$('v-tabby').hidden=tab!=='tabby';$('v-settings').hidden=tab!=='settings';
   }
   function refresh(){
     applyTabs();renderSummary();

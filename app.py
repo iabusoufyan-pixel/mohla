@@ -82,6 +82,41 @@ class Expense(db.Model):
 
 EXP_KINDS = {"first", "other"}
 
+TABBY_PCT, TABBY_FIXED, TABBY_VAT = 0.0699, 1.5, 0.15  # عمولة تابي على التاجر + الضريبة على العمولة
+
+
+class TabbyOp(db.Model):
+    """عملية بيع بطاقات عبر تابي: ندفع البطاقات والدفعة الأولى، وتحوّل تابي الرابط ناقص العمولة يوم الاثنين التالي."""
+    id = db.Column(db.Integer, primary_key=True)
+    at = db.Column(db.String(10), nullable=False)
+    note = db.Column(db.String(160), default="")
+    cards = db.Column(db.Float, nullable=False, default=0)   # تكلفة البطاقات
+    link = db.Column(db.Float, nullable=False, default=0)    # مبلغ رابط الدفع
+    months = db.Column(db.Integer, nullable=False, default=4)
+    first = db.Column(db.Float, nullable=False, default=0)   # الدفعة الأولى التي ندفعها عن العميل
+    received = db.Column(db.Boolean, default=False)
+
+
+def tabby_fee(link):
+    return round(((link or 0) * TABBY_PCT + TABBY_FIXED) * (1 + TABBY_VAT), 2) if link else 0.0
+
+
+def tabby_payday(at):
+    try:
+        d = datetime.strptime(at, "%Y-%m-%d")
+    except (TypeError, ValueError):
+        return None
+    return (d + timedelta(days=7 - d.weekday())).strftime("%Y-%m-%d")
+
+
+def tabby_json(t):
+    fee = tabby_fee(t.link)
+    payout = round((t.link or 0) - fee, 2)
+    return {"id": t.id, "at": t.at, "note": t.note or "", "cards": t.cards, "link": t.link, "months": t.months,
+            "first": t.first, "received": bool(t.received), "fee": fee, "payout": payout,
+            "out": round((t.cards or 0) + (t.first or 0), 2), "profit": round(payout - (t.cards or 0) - (t.first or 0), 2),
+            "payday": tabby_payday(t.at)}
+
 
 def expense_json(e):
     return {"id": e.id, "at": e.at, "kind": e.kind, "amount": e.amount, "back": e.back,
@@ -488,9 +523,19 @@ def pool_stats():
         if e.returned:
             ex_back_done += e.back or 0
     ex_net = ex_amt - ex_back
-    return {"n": n, "taken": taken, "due": due, "paid": paid_due, "outstanding": out_taken,
-            "gross": gross, "fees": fees + ex_net, "bond_fees": fees, "profit": gross - fees - ex_net,
-            "profit_collected": gross_paid - paid_fees - ex_net,
+    tb_profit = tb_coll = tb_out = tb_wait = 0.0
+    tb_n = 0
+    for t in TabbyOp.query:
+        j = tabby_json(t)
+        tb_n += 1
+        tb_profit += j["profit"]
+        if t.received:
+            tb_coll += j["profit"]
+        else:
+            tb_out += j["out"]; tb_wait += j["payout"]
+    return {"tabby_n": tb_n, "tabby_profit": tb_profit, "tabby_collected": tb_coll, "tabby_out": tb_out, "tabby_wait": tb_wait,"n": n, "taken": taken, "due": due, "paid": paid_due, "outstanding": out_taken,
+            "gross": gross, "fees": fees + ex_net, "bond_fees": fees, "profit": gross - fees - ex_net + tb_profit,
+            "profit_collected": gross_paid - paid_fees - ex_net + tb_coll,
             "ex_amount": ex_amt, "ex_back": ex_back_done, "ex_wait": ex_back - ex_back_done, "ex_net": ex_net,
             "ex_out": ex_amt - ex_back_done,
             "bonds": bonds, "fee_paid": bonds * BOND_FEE, "fee_back": bonds_paid * BOND_FEE_CLIENT,
@@ -505,8 +550,9 @@ def partner_figures(p):
     pct = (cap / total) if total else 0
     return {
         "name": p.name or "", "capital": cap, "pct": round(pct * 100, 1),
-        "deployed": round(ps["outstanding"] * pct, 2),
-        "share_gross": round(ps["gross"] * share / 100 * pct, 2),
+        "deployed": round((ps["outstanding"] + ps["ex_out"] + ps["tabby_out"]) * pct, 2),
+        "share_gross": round((ps["gross"] + ps["tabby_profit"]) * share / 100 * pct, 2),
+        "deployed_tabby": round(ps["tabby_out"] * pct, 2),
         "share_fees": round(ps["fees"] * share / 100 * pct, 2),
         "share_expected": round(ps["profit"] * share / 100 * pct, 2),
         "share_collected": round(ps["profit_collected"] * share / 100 * pct, 2),
@@ -646,6 +692,7 @@ def register(app):
             clients = [client_json(c) for c in Client.query.filter(Client.partner_id.is_(None)).order_by(Client.slot)]
             return jsonify(role="admin", username=u.username, rate=get_rate(), share=share,
                            total_capital=total, pool=ps, clients=clients,
+                           tabby=[tabby_json(t) for t in TabbyOp.query.order_by(TabbyOp.at.desc(), TabbyOp.id.desc())],
                            expenses=[expense_json(e) for e in Expense.query.order_by(Expense.at.desc(), Expense.id.desc())],
                            partners=[{"id": p.id, "name": p.name or "", "capital": p.capital, "order": p.order,
                                       "account": accounts.get(p.id), "link": p.view_token or "",
@@ -936,6 +983,48 @@ def register(app):
             expense_fill(e, request.json or {})
         db.session.commit()
         return jsonify(ok=True)
+
+    # ---- tabby (admin)
+    def tabby_fill(t, d):
+        for f in ("cards", "link", "first"):
+            if f in d:
+                setattr(t, f, max(num(d[f]) or 0, 0))
+        if "months" in d:
+            try:
+                t.months = min(max(int(d["months"]), 1), 36)
+            except (TypeError, ValueError):
+                pass
+        if "note" in d:
+            t.note = text(d["note"], 160)
+        if "at" in d:
+            t.at = date_str(d["at"]) or t.at
+        if "received" in d:
+            t.received = bool(d["received"])
+
+    @app.route("/api/tabby", methods=["POST"])
+    @login_required("admin")
+    def tabby_new():
+        d = request.json or {}
+        t = TabbyOp(at=date_str(d.get("at")) or datetime.now(KSA).strftime("%Y-%m-%d"), months=4, received=False)
+        tabby_fill(t, d)
+        if not (t.cards and t.link):
+            return jsonify(error="اكتب قيمة البطاقات ومبلغ رابط الدفع"), 400
+        if not t.first:
+            t.first = round(t.link / (t.months or 4), 2)
+        db.session.add(t)
+        db.session.commit()
+        return jsonify(tabby_json(t))
+
+    @app.route("/api/tabby/<int:tid>", methods=["PUT", "DELETE"])
+    @login_required("admin")
+    def tabby_edit(tid):
+        t = db.session.get(TabbyOp, tid) or abort(404)
+        if request.method == "DELETE":
+            db.session.delete(t)
+        else:
+            tabby_fill(t, request.json or {})
+        db.session.commit()
+        return jsonify(tabby_json(t))
 
     @app.route("/api/rate", methods=["PUT"])
     @login_required("admin")

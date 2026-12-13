@@ -138,17 +138,43 @@
     <div class="card"><div class="plist" id="pay-list"></div></div>
   </section>
 
+  <section class="view" id="v-tabby" hidden style="display:flex;flex-direction:column;gap:18px">
+    <div class="kpis" id="tb-sum"></div>
+    <div class="card">
+      <div class="card-h"><h2>عملية تابي جديدة</h2><span class="ratechip">ربح ٣٠٪ · عمولة 6.99٪ + 1.5 + ضريبة</span></div>
+      <form id="tb-form" class="nform" novalidate>
+        <label>العميل<input id="tb-note" type="text" autocomplete="off"></label>
+        <label>التاريخ<input id="tb-date" type="date" dir="ltr"></label>
+        <label>قيمة البطاقات<input id="tb-cards" type="number" inputmode="decimal" min="0" step="any" class="num" placeholder="1000"></label>
+        <label>عدد الأشهر في تابي<select id="tb-months"><option>3</option><option selected>4</option><option>6</option><option>8</option><option>12</option><option>24</option></select></label>
+        <label>رابط الدفع<input id="tb-link" type="number" inputmode="decimal" min="0" step="any" class="num" placeholder="يُحسب تلقائيًا"></label>
+        <label>الدفعة الأولى (علينا)<input id="tb-first" type="number" inputmode="decimal" min="0" step="any" class="num" placeholder="الرابط ÷ الأشهر"></label>
+        <div class="nsum wide" id="tb-prev"></div>
+        <p class="note wide">رابط الدفع والدفعة الأولى يُحسبان تلقائيًا، ويمكنك تعديلهما. في 6 أشهر فأكثر تضيف تابي ربحًا على القسط، فاكتب الدفعة الأولى كما تظهر في تابي. يحوّل تابي مبيعات الأسبوع يوم الاثنين التالي.</p>
+        <div class="err-line wide" id="tb-err"></div>
+        <div class="wide"><button class="primary" type="submit">حفظ العملية</button></div>
+      </form>
+    </div>
+    <div class="card">
+      <div class="card-h"><h2>عمليات تابي</h2><span class="pill" id="tb-pill">—</span></div>
+      <div class="scroll"><table style="min-width:1040px">
+        <thead><tr><th>التاريخ</th><th>العميل</th><th>البطاقات</th><th>الأشهر</th><th>الرابط</th><th>الدفعة الأولى</th><th>العمولة</th><th>الربح</th><th>التحويل المتوقع</th><th>وصل</th><th></th></tr></thead>
+        <tbody id="tb-list"></tbody>
+      </table></div>
+    </div>
+  </section>
+
   <section class="view" id="v-exp" hidden style="display:flex;flex-direction:column;gap:18px">
     <div class="kpis" id="ex-sum"></div>
     <div class="card">
       <div class="card-h"><h2>إضافة مصروف</h2></div>
       <form id="ex-form" class="nform" novalidate>
-        <label>النوع<select id="ex-kind"><option value="first">الدفعة الأولى (تابي)</option><option value="other">مصروف آخر</option></select></label>
+        <label>النوع<select id="ex-kind"><option value="other">مصروف آخر</option><option value="first">دفعة أولى (خارج قسم تابي)</option></select></label>
         <label>التاريخ<input id="ex-date" type="date" dir="ltr"></label>
         <label>المبلغ<input id="ex-amount" type="number" inputmode="decimal" min="0" step="any" class="num"></label>
         <label>يرجع منه<input id="ex-back" type="number" inputmode="decimal" min="0" step="any" class="num"></label>
         <label class="wide">البيان (اسم العميل أو الوصف)<input id="ex-note" type="text" autocomplete="off"></label>
-        <p class="note wide">الدفعة الأولى ترجع كلها مع تحويل تابي. رسوم سندات نافذ تُحسب تلقائيًا لكل عميل (75 ويرجع 35)، فلا تضفها هنا. صافي ما لا يرجع يُخصم من الربح قبل القسمة.</p>
+        <p class="note wide">الدفعة الأولى لعمليات تابي تُسجَّل تلقائيًا في قسم «تابي»، فلا تضفها هنا. رسوم سندات نافذ تُحسب تلقائيًا لكل عميل (75 ويرجع 35)، فلا تضفها هنا. صافي ما لا يرجع يُخصم من الربح قبل القسمة.</p>
         <div class="err-line wide" id="ex-err"></div>
         <div class="wide"><button class="primary" type="submit">حفظ المصروف</button></div>
       </form>
@@ -207,6 +233,6 @@
 </div>
 
 <input type="file" id="file" accept="image/*,application/pdf" hidden>
-<script src="{{ url_for('static', filename='app.js') }}?v=18"></script>
+<script src="{{ url_for('static', filename='app.js') }}?v=19"></script>
 </body>
 </html>

@@ -287,6 +287,7 @@ def create_app():
         import_nafith_batch(NAFITH_BATCH_2, "import_nafith_20261207b")
         apply_bond_fee_20261207()
         set_due_dates_20261207()
+        import_tabby_20261213()
     register(app)
     return app
 
@@ -451,6 +452,39 @@ def set_due_dates_20261207():
         db.session.query(Setting).filter_by(key=key).delete()
         db.session.commit()
         print(f"*** due dates migration failed: {e} ***", flush=True)
+
+
+# عمليات تابي الأولى: (التاريخ، الجوال، البطاقات، الرابط، الأشهر، الدفعة الأولى المدفوعة فعلًا)
+TABBY_BATCH_20261213 = [
+    ("2026-12-12", "0567407776", 500, 979, 4, 247.57),
+    ("2026-12-12", "0557021982", 500, 979, 12, 95.23),
+    ("2026-12-13", "0504581808", 500, 979, 4, 247.57),
+]
+
+
+def import_tabby_20261213():
+    """مرة واحدة: يسجّل أول عمليات تابي (دون تكرار إن سُجّلت يدويًا بنفس الجوال)."""
+    key = "tabby_20261213"
+    if db.session.get(Setting, key):
+        return
+    try:
+        db.session.add(Setting(key=key, value="1"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        return
+    try:
+        have = {t.note for t in TabbyOp.query}
+        for at, phone, cards, link, months, first in TABBY_BATCH_20261213:
+            if phone in have:
+                continue
+            db.session.add(TabbyOp(at=at, note=phone, cards=cards, link=link, months=months, first=first, received=False))
+        db.session.commit()
+    except Exception as e:
+        db.session.rollback()
+        db.session.query(Setting).filter_by(key=key).delete()
+        db.session.commit()
+        print(f"*** tabby import failed: {e} ***", flush=True)
 
 
 def migrate_pool():

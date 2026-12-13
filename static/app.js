@@ -109,34 +109,25 @@
     if(ADMIN){
       const p=pool();const ps=Math.round(p.profit*S.share)/100;
       $('sum-title').textContent='كشف حساب الصندوق';$('sum-pill').textContent=p.n+' عميل';
+      let tbCards=0,tbFirst=0;for(const t of S.tabby)if(!t.received){tbCards+=+t.cards||0;tbFirst+=+t.first||0}
+      let mFirst=0,mBond=0;for(const e of S.expenses){const o=(+e.amount||0)-(e.returned?(+e.back||0):0);if(e.kind==='bond')mBond+=o;else mFirst+=o}
+      const bondCash=p.feePaid-p.feeBack+mBond, firstCash=tbFirst+mFirst;
+      const left=S.totalCap-p.out-tbCards-firstCash-bondCash;
       rows([
-        ['مجموع رؤوس الأموال',fmt(S.totalCap)],
-        ['عند العملاء حاليًا (لم يُسدَّد)',fmt(p.out),'bad'],
-        ['المطلوب من العملاء',fmt(p.due),'gold'],
-        ['ربح المهلة قبل المصاريف',fmt(p.gross)],
-        ['ربح تابي ('+p.tbN+' عملية)',fmt(p.tbP),'good'],
-        ['ناقص صافي رسوم السندات',fmt(-p.bondFees),'bad','sub'],
-        ['ناقص صافي المصاريف الأخرى',fmt(-p.exNet),'bad','sub'],
-        ['الربح المتوقع (الصافي)',fmt(p.profit),'good'],
-        ['نصيب الشركاء ('+S.share+'٪)',fmt(ps),'good','sub'],
-        ['نصيب التشغيل ('+(100-S.share)+'٪)',fmt(p.profit-ps),'','sub'],
-        ['المسدَّد حتى الآن',fmt(p.paid)],
-        ['منه ربح محصّل',fmt(p.collected),'good','sub'],
-        ['رسوم السندات ('+p.bonds+' سند): مدفوع للمنصة',fmt(p.feePaid)],
-        ['مسترد من العملاء المسدِّدين',fmt(p.feeBack),'good','sub'],
-        ['ينتظر الاسترداد مع السداد',fmt(p.feeWait),'gold','sub'],
-        ['صافي المصروف على الصندوق',fmt(p.bondFees),'bad','sub'],
-        ['المصاريف (الدفعة الأولى وغيرها): مدفوع',fmt(p.exAmt)],
-        ['رجع منها',fmt(p.exDone),'good','sub'],
-        ['ينتظر الرجوع',fmt(p.exWait),'gold','sub'],
-        ['صافي المصروف (لا يرجع)',fmt(p.exNet),'bad','sub'],
-        ['تابي: مدفوع مقدّمًا ينتظر التحويل',fmt(p.tbOut),'bad'],
-        ['يحوّله تابي (رأس المال مع الربح)',fmt(p.tbWait),'gold','sub'],
-        ['المتاح في الصندوق من رأس المال',fmt(S.totalCap-p.out-p.exOut-p.tbOut),'','total'],
+        ['رأس المال',fmt(S.totalCap),'','total'],
+        ['عند عملاء المهلة',fmt(-p.out),'bad','sub'],
+        ['بطاقات تابي (تنتظر التحويل)',fmt(-tbCards),'bad','sub'],
+        ['مصروف: الدفعات الأولى',fmt(-firstCash),'bad','sub'],
+        ['مصروف: رسوم السندات',fmt(-bondCash),'bad','sub'],
+        ['الباقي من رأس المال',fmt(left),left<0?'bad':'good','total'],
+        ['الأرباح المتوقعة',fmt(p.profit),'good','total'],
+        ['للشركاء ('+S.share+'٪)',fmt(ps),'good','sub'],
+        ['للتشغيل ('+(100-S.share)+'٪)',fmt(p.profit-ps),'','sub'],
       ]);
-      header('المتاح في الصندوق',S.totalCap-p.out-p.exOut-p.tbOut);
+      header('الباقي من رأس المال',left);
+      $('sum-pill').textContent=p.n+' عميل مهلة · '+p.tbN+' تابي';
       const late=S.clients.filter(isLate).length;
-      kpis([['مجموع رؤوس الأموال',fmt(S.totalCap),''],['عند العملاء',fmt(p.out),'bad'],['الربح المتوقع',fmt(p.profit),'good'],['متأخرون عن السداد',String(late),late?'bad':'good']]);
+      kpis([['رأس المال',fmt(S.totalCap),''],['الباقي من رأس المال',fmt(left),left<0?'bad':''],['الأرباح المتوقعة',fmt(p.profit),'good'],['متأخرون عن السداد',String(late),late?'bad':'good']]);
     }else{
       const m=S.me;if(!m){rows([]);return}
       $('title').firstChild.textContent=(m.name||'صفحتي')+' ';$('subtitle').textContent='رأس مالك ونصيبك في مهلة';
@@ -353,7 +344,7 @@
   }
 
   /* ---------- المصاريف ---------- */
-  const EXK={first:'الدفعة الأولى (تابي)',other:'مصروف آخر'};
+  const EXK={first:'دفعة أولى',bond:'رسم سند',other:'مصروف آخر'};
   function renderExp(){
     const p=pool();
     $('ex-pill').textContent=S.expenses.length+' مصروف';
@@ -375,7 +366,7 @@
       tb.append(tr);
     }
   }
-  $('ex-kind').addEventListener('change',()=>{if($('ex-kind').value==='first')$('ex-back').value=$('ex-amount').value;else $('ex-back').value=''});
+  $('ex-kind').addEventListener('change',()=>{if($('ex-kind').value==='first')$('ex-back').value=$('ex-amount').value;else{$('ex-amount').value=75;$('ex-back').value=35}});
   $('ex-amount').addEventListener('input',()=>{if($('ex-kind').value==='first')$('ex-back').value=$('ex-amount').value});
   $('ex-form').addEventListener('submit',ev=>{ev.preventDefault();
     const amount=+$('ex-amount').value||0;if(!amount){$('ex-err').textContent='اكتب مبلغ المصروف';return}

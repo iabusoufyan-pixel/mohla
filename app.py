@@ -80,7 +80,7 @@ class Expense(db.Model):
     note = db.Column(db.String(200), default="")
 
 
-EXP_KINDS = {"first", "other"}
+EXP_KINDS = {"first", "bond", "other"}
 
 TABBY_PCT, TABBY_FIXED, TABBY_VAT = 0.0699, 1.5, 0.15  # عمولة تابي على التاجر + الضريبة على العمولة
 
@@ -948,7 +948,7 @@ def register(app):
     # ---- expenses (admin)
     def expense_fill(e, d):
         if "kind" in d:
-            e.kind = d["kind"] if d["kind"] in EXP_KINDS else "other"
+            e.kind = d["kind"] if d["kind"] in EXP_KINDS else "first"
         if "amount" in d:
             e.amount = max(num(d["amount"]) or 0, 0)
         if "back" in d:

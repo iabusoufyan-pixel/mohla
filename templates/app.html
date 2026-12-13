@@ -169,12 +169,12 @@
     <div class="card">
       <div class="card-h"><h2>إضافة مصروف</h2></div>
       <form id="ex-form" class="nform" novalidate>
-        <label>النوع<select id="ex-kind"><option value="other">مصروف آخر</option><option value="first">دفعة أولى (خارج قسم تابي)</option></select></label>
+        <label>النوع<select id="ex-kind"><option value="first">دفعة أولى (ترجع كلها)</option><option value="bond">رسم سند (75، يرجع 35)</option></select></label>
         <label>التاريخ<input id="ex-date" type="date" dir="ltr"></label>
         <label>المبلغ<input id="ex-amount" type="number" inputmode="decimal" min="0" step="any" class="num"></label>
         <label>يرجع منه<input id="ex-back" type="number" inputmode="decimal" min="0" step="any" class="num"></label>
         <label class="wide">البيان (اسم العميل أو الوصف)<input id="ex-note" type="text" autocomplete="off"></label>
-        <p class="note wide">الدفعة الأولى لعمليات تابي تُسجَّل تلقائيًا في قسم «تابي»، فلا تضفها هنا. رسوم سندات نافذ تُحسب تلقائيًا لكل عميل (75 ويرجع 35)، فلا تضفها هنا. صافي ما لا يرجع يُخصم من الربح قبل القسمة.</p>
+        <p class="note wide">تُحسب تلقائيًا: الدفعة الأولى لكل عملية في قسم «تابي»، ورسم السند لكل عميل مهلة. أضف هنا فقط ما لم يُسجَّل هناك. ما لا يرجع يُخصم من الربح قبل القسمة.</p>
         <div class="err-line wide" id="ex-err"></div>
         <div class="wide"><button class="primary" type="submit">حفظ المصروف</button></div>
       </form>
@@ -233,6 +233,6 @@
 </div>
 
 <input type="file" id="file" accept="image/*,application/pdf" hidden>
-<script src="{{ url_for('static', filename='app.js') }}?v=19"></script>
+<script src="{{ url_for('static', filename='app.js') }}?v=20"></script>
 </body>
 </html>

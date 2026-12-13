@@ -43,6 +43,14 @@
 
   <section class="view" id="v-summary" hidden style="display:flex;flex-direction:column;gap:18px">
     <div class="kpis" id="kpis"></div>
+    <div class="card">
+      <div class="card-h"><h2 id="sum-title">كشف الحساب</h2><span class="pill" id="sum-pill">—</span></div>
+      <div class="rows" id="sum-rows"></div>
+    </div>
+    {% if role != 'admin' %}<div class="card">{% include "_terms.html" %}</div>{% endif %}
+  </section>
+
+  <section class="view" id="v-settings" hidden style="display:flex;flex-direction:column;gap:18px">
     <div class="card" id="share-card" hidden>
       <div class="card-h"><h2>تقسيم الربح</h2><span class="ratechip" id="share-chip"></span></div>
       <div class="ratebox">
@@ -60,11 +68,6 @@
         <p class="note">تُطبَّق تلقائيًا على أي مبلغ تكتبه في خانة «المأخوذ»، فيُحسب «المطلوب» بنفسه. زر «تعميم النسبة» يعيد حساب «المطلوب» بهذه النسبة لكل العملاء.</p>
       </div>
     </div>
-    <div class="card">
-      <div class="card-h"><h2 id="sum-title">كشف الحساب</h2><span class="pill" id="sum-pill">—</span></div>
-      <div class="rows" id="sum-rows"></div>
-    </div>
-    <div class="card">{% include "_terms.html" %}</div>
     <div class="card" id="import-card" hidden>
       <div class="card-h"><h2>استيراد بيانات</h2></div>
       <div class="ratebox" style="flex-direction:column;align-items:stretch">
@@ -73,6 +76,7 @@
         <div><button type="button" id="import-btn">استيراد</button></div>
       </div>
     </div>
+    {% if role == 'admin' %}<div class="card">{% include "_terms.html" %}</div>{% endif %}
   </section>
 
   <section class="view" id="v-home" hidden>
@@ -233,6 +237,6 @@
 </div>
 
 <input type="file" id="file" accept="image/*,application/pdf" hidden>
-<script src="{{ url_for('static', filename='app.js') }}?v=20"></script>
+<script src="{{ url_for('static', filename='app.js') }}?v=21"></script>
 </body>
 </html>

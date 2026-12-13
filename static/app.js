@@ -126,8 +126,8 @@
       ]);
       header('الباقي من رأس المال',left);
       $('sum-pill').textContent=p.n+' عميل مهلة · '+p.tbN+' تابي';
-      const late=S.clients.filter(isLate).length;
-      kpis([['رأس المال',fmt(S.totalCap),''],['الباقي من رأس المال',fmt(left),left<0?'bad':''],['الأرباح المتوقعة',fmt(p.profit),'good'],['متأخرون عن السداد',String(late),late?'bad':'good']]);
+      const late=S.clients.filter(isLate).length;if(late)$('sum-pill').textContent+=' · متأخر '+late;
+      kpis([]);
     }else{
       const m=S.me;if(!m){rows([]);return}
       $('title').firstChild.textContent=(m.name||'صفحتي')+' ';$('subtitle').textContent='رأس مالك ونصيبك في مهلة';
@@ -424,15 +424,15 @@
 
   /* ---------- tabs ---------- */
   function tabsFor(){
-    if(ADMIN) return [['summary','الملخص'],['partners','الشركاء'],['clients','العملاء'],['new','عميل جديد'],['pay','السداد'],['tabby','تابي'],['expenses','المصاريف']];
+    if(ADMIN) return [['summary','الملخص'],['partners','الشركاء'],['clients','العملاء'],['new','عميل جديد'],['pay','السداد'],['tabby','تابي'],['expenses','المصاريف'],['settings','الإعدادات']];
     return [['summary','الملخص']];
   }
   function applyTabs(){
-    const list=tabsFor();if(!list.some(t=>t[0]===tab)) tab=ADMIN?'partners':'summary';
+    const list=tabsFor();if(!list.some(t=>t[0]===tab)) tab='summary';
     const box=$('tabs');const key=list.map(t=>t[0]).join();
     if(box.dataset.k!==key){box.dataset.k=key;box.replaceChildren(...list.map(([k,l])=>{const b=document.createElement('button');b.type='button';b.className='tab';b.setAttribute('role','tab');b.dataset.tab=k;b.textContent=l;b.addEventListener('click',()=>{tab=k;if(k==='new')$('n-done').hidden=true;refresh()});return b}))}
     for(const b of box.children) b.setAttribute('aria-selected',String(b.dataset.tab===tab));
-    $('v-summary').hidden=tab!=='summary';$('v-home').hidden=tab!=='partners';$('v-partner').hidden=tab!=='clients';$('v-pay').hidden=tab!=='pay';$('v-new').hidden=tab!=='new';$('v-exp').hidden=tab!=='expenses';$('v-tabby').hidden=tab!=='tabby';
+    $('v-summary').hidden=tab!=='summary';$('v-home').hidden=tab!=='partners';$('v-partner').hidden=tab!=='clients';$('v-pay').hidden=tab!=='pay';$('v-new').hidden=tab!=='new';$('v-exp').hidden=tab!=='expenses';$('v-tabby').hidden=tab!=='tabby';$('v-settings').hidden=tab!=='settings';
   }
   function refresh(){
     applyTabs();renderSummary();

@@ -97,6 +97,18 @@ class TabbyOp(db.Model):
     received = db.Column(db.Boolean, default=False)
 
 
+class TabbyPayout(db.Model):
+    """عائد تحويل تابي الفعلي (يوم الاثنين): للمطابقة مع المتوقع."""
+    id = db.Column(db.Integer, primary_key=True)
+    at = db.Column(db.String(10), nullable=False)
+    amount = db.Column(db.Float, nullable=False, default=0)
+    note = db.Column(db.String(200), default="")
+
+
+def payout_json(p):
+    return {"id": p.id, "at": p.at, "amount": p.amount, "note": p.note or ""}
+
+
 def tabby_fee(link):
     return round(((link or 0) * TABBY_PCT + TABBY_FIXED) * (1 + TABBY_VAT), 2) if link else 0.0
 
@@ -289,6 +301,7 @@ def create_app():
         set_due_dates_20261207()
         import_tabby_20261213()
         import_tabby_20261213(TABBY_BATCH_20261213B, "tabby_20261213b")
+        record_payout_20261214()
     register(app)
     return app
 
@@ -486,6 +499,32 @@ def import_tabby_20261213(batch=None, key="tabby_20261213"):
         db.session.query(Setting).filter_by(key=key).delete()
         db.session.commit()
         print(f"*** tabby import failed: {e} ***", flush=True)
+
+
+def record_payout_20261214():
+    """مرة واحدة: عائد تابي يوم الاثنين 14 ديسمبر (5,174.26)، وتأشير عمليات ذلك الاثنين بأنها وصلت."""
+    key = "tabby_payout_20261214"
+    if db.session.get(Setting, key):
+        return
+    try:
+        db.session.add(Setting(key=key, value="1"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        return
+    try:
+        if not TabbyPayout.query.filter_by(at="2026-12-14").first():
+            db.session.add(TabbyPayout(at="2026-12-14", amount=5174.26,
+                                       note="يشمل صفقة خامسة (رابط 100، دفعتها الأولى 25) غير محسوبة في العمليات"))
+        for t in TabbyOp.query:
+            if tabby_payday(t.at) == "2026-12-14":
+                t.received = True
+        db.session.commit()
+    except Exception as e:
+        db.session.rollback()
+        db.session.query(Setting).filter_by(key=key).delete()
+        db.session.commit()
+        print(f"*** tabby payout record failed: {e} ***", flush=True)
 
 
 def migrate_pool():
@@ -728,6 +767,7 @@ def register(app):
             return jsonify(role="admin", username=u.username, rate=get_rate(), share=share,
                            total_capital=total, pool=ps, clients=clients,
                            tabby=[tabby_json(t) for t in TabbyOp.query.order_by(TabbyOp.at.desc(), TabbyOp.id.desc())],
+                           tabby_payouts=[payout_json(p) for p in TabbyPayout.query.order_by(TabbyPayout.at.desc())],
                            expenses=[expense_json(e) for e in Expense.query.order_by(Expense.at.desc(), Expense.id.desc())],
                            partners=[{"id": p.id, "name": p.name or "", "capital": p.capital, "order": p.order,
                                       "account": accounts.get(p.id), "link": p.view_token or "",
@@ -1060,6 +1100,33 @@ def register(app):
             tabby_fill(t, request.json or {})
         db.session.commit()
         return jsonify(tabby_json(t))
+
+    @app.route("/api/tabby/payout", methods=["POST"])
+    @login_required("admin")
+    def payout_new():
+        d = request.json or {}
+        at, amount = date_str(d.get("at")), num(d.get("amount"))
+        if not at or not amount or amount <= 0:
+            return jsonify(error="اكتب تاريخ العائد ومبلغه"), 400
+        p = TabbyPayout.query.filter_by(at=at).first() or TabbyPayout(at=at)
+        p.amount, p.note = amount, str(d.get("note") or "")[:200]
+        db.session.add(p)
+        for t in TabbyOp.query:
+            if tabby_payday(t.at) == at:
+                t.received = True
+        db.session.commit()
+        return jsonify(payout_json(p))
+
+    @app.route("/api/tabby/payout/<int:pid>", methods=["DELETE"])
+    @login_required("admin")
+    def payout_del(pid):
+        p = db.session.get(TabbyPayout, pid) or abort(404)
+        for t in TabbyOp.query:
+            if tabby_payday(t.at) == p.at:
+                t.received = False
+        db.session.delete(p)
+        db.session.commit()
+        return jsonify(ok=True)
 
     @app.route("/api/rate", methods=["PUT"])
     @login_required("admin")

@@ -20,7 +20,7 @@
 <link rel="apple-touch-icon" href="{{ url_for('static', filename='logo.svg') }}">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@600;700&display=swap">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=19">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=20">
 </head>
 <body data-role="{{ role }}">
 <div class="band gut"><div class="band-in">
@@ -143,9 +143,16 @@
   </section>
 
   <section class="view" id="v-tabby" hidden style="display:flex;flex-direction:column;gap:18px">
-    <div class="kpis" id="tb-sum"></div>
     <div class="card">
-      <div class="card-h"><h2>عملية تابي جديدة</h2><span class="ratechip">ربح ٣٠٪ · عمولة 6.99٪ + 1.5 + ضريبة</span></div>
+      <div class="card-h"><h2>حساب تابي</h2><span class="pill" id="tb-pill">—</span></div>
+      <div id="tb-stmt" class="tb-stmt"></div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h2>العوائد · كل اثنين</h2><span class="ratechip">المتوقع يُحسب تلقائيًا، واكتب ما وصل فعلًا</span></div>
+      <div id="tb-pays"></div>
+    </div>
+    <details class="card tb-add">
+      <summary><h2>+ عملية تابي جديدة</h2></summary>
       <form id="tb-form" class="nform" novalidate>
         <label>العميل<input id="tb-note" type="text" autocomplete="off"></label>
         <label>التاريخ<input id="tb-date" type="date" dir="ltr"></label>
@@ -154,15 +161,15 @@
         <label>رابط الدفع<input id="tb-link" type="number" inputmode="decimal" min="0" step="any" class="num" placeholder="يُحسب تلقائيًا"></label>
         <label>الدفعة الأولى (علينا)<input id="tb-first" type="number" inputmode="decimal" min="0" step="any" class="num" placeholder="الرابط ÷ الأشهر"></label>
         <div class="nsum wide" id="tb-prev"></div>
-        <p class="note wide">رابط الدفع والدفعة الأولى يُحسبان تلقائيًا، ويمكنك تعديلهما. في 6 أشهر فأكثر تضيف تابي ربحًا على القسط، فاكتب الدفعة الأولى كما تظهر في تابي. يحوّل تابي مبيعات الأسبوع يوم الاثنين التالي.</p>
+        <p class="note wide">الرابط والدفعة الأولى يُحسبان تلقائيًا بربح ٣٠٪، ويمكنك تعديلهما. اكتب الدفعة الأولى كما دفعتها فعلًا.</p>
         <div class="err-line wide" id="tb-err"></div>
         <div class="wide"><button class="primary" type="submit">حفظ العملية</button></div>
       </form>
-    </div>
+    </details>
     <div class="card">
-      <div class="card-h"><h2>عمليات تابي</h2><span class="pill" id="tb-pill">—</span></div>
-      <div class="scroll"><table style="min-width:1040px">
-        <thead><tr><th>التاريخ</th><th>العميل</th><th>البطاقات</th><th>الأشهر</th><th>الرابط</th><th>الدفعة الأولى</th><th>العمولة</th><th>الربح</th><th>التحويل المتوقع</th><th>وصل</th><th></th></tr></thead>
+      <div class="card-h"><h2>العمليات</h2></div>
+      <div class="scroll"><table style="min-width:720px">
+        <thead><tr><th>التاريخ</th><th>العميل</th><th>البطاقات</th><th>الدفعة الأولى</th><th>الرابط</th><th>الربح</th><th>عائده يوم</th><th></th></tr></thead>
         <tbody id="tb-list"></tbody>
       </table></div>
     </div>
@@ -237,6 +244,6 @@
 </div>
 
 <input type="file" id="file" accept="image/*,application/pdf" hidden>
-<script src="{{ url_for('static', filename='app.js') }}?v=23"></script>
+<script src="{{ url_for('static', filename='app.js') }}?v=24"></script>
 </body>
 </html>

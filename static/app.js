@@ -9,7 +9,7 @@
   const MIN_CLIENTS=20, PRESETS=[10,20,30];
   const current='pool';  // صندوق واحد مشترك
 
-  let S={rate:30,share:50,totalCap:0,partners:[],clients:[],expenses:[],tabby:[],me:null};
+  let S={rate:30,share:50,totalCap:0,partners:[],clients:[],expenses:[],tabby:[],payouts:[],me:null};
   let tab=null, extra=0, loaded=false;
 
   /* ---------- api ---------- */
@@ -26,7 +26,7 @@
   async function load(){
     try{
       const j=await api('GET','/api/state');
-      S={rate:j.rate??30,share:j.share??50,totalCap:+j.total_capital||0,partners:j.partners||[],clients:j.clients||[],expenses:j.expenses||[],tabby:j.tabby||[],me:j.me||null};
+      S={rate:j.rate??30,share:j.share??50,totalCap:+j.total_capital||0,partners:j.partners||[],clients:j.clients||[],expenses:j.expenses||[],tabby:j.tabby||[],payouts:j.tabby_payouts||[],me:j.me||null};
       sortPartners();
       if(!loaded){loaded=true;setStatus(!ADMIN&&!S.me?'لم يُربط حسابك بشريك بعد. تواصل مع صاحب الدفتر.':'البيانات محدّثة',!ADMIN&&!S.me)}
       refresh();
@@ -404,27 +404,68 @@
     run('tbnew',()=>api('POST','/api/tabby',d)).then(()=>{['tb-note','tb-cards','tb-link','tb-first'].forEach(i=>$(i).value='');tAuto=fAuto=true;tCalc();load()},e=>{$('tb-err').textContent=e.message});
   });
   function renderTabby(){
-    const p=pool();$('tb-pill').textContent=p.tbN+' عملية';
-    $('tb-sum').replaceChildren(...[['مدفوع مقدّمًا ينتظر التحويل',p.tbOut,'bad'],['يحوّله تابي',p.tbWait,'gold'],['ربح تابي المتوقع',p.tbP,'good'],['ربح محصّل',p.tbC,'good']]
-      .map(([l,v,c])=>{const d=document.createElement('div');d.className='kpi';const a=document.createElement('span');a.textContent=l;const b=document.createElement('b');b.className='num '+c;b.textContent=fmt(v);d.append(a,b);return d}));
+    const T=S.tabby,P=S.payouts,sum=(l,f)=>l.reduce((a,x)=>a+(+f(x)||0),0);
+    const cards=sum(T,t=>t.cards),first=sum(T,t=>t.first),paid=cards+first,exp=sum(T,t=>t.payout);
+    const recv=sum(P,x=>x.amount),wait=sum(T.filter(t=>!t.received),t=>t.payout),prof=sum(T,t=>t.profit);
+    $('tb-pill').textContent=T.length+' عملية';
+    const line=(l,v,cls,sub)=>{const d=document.createElement('div');d.className='tl'+(cls?' '+cls:'');const a=document.createElement('span');a.textContent=l;if(sub){const s=document.createElement('small');s.textContent=sub;a.append(s)}const b=document.createElement('b');b.className='num';b.textContent=fmt(v);d.append(a,b);return d};
+    $('tb-stmt').replaceChildren(
+      line('مصاريف البطاقات',cards,'out'),line('الدفعات الأولى',first,'out'),line('إجمالي المدفوع',paid,'sub'),
+      line('العوائد المتوقعة',exp,'',  'الرابط ناقص عمولة تابي وضريبتها'),
+      line('وصل منها',recv,'in',P.length?'حسب ما سجّلته من التحويلات':''),line('ينتظر التحويل',wait,'wait'),
+      line('ربح تابي',prof,'total','العوائد المتوقعة − إجمالي المدفوع'));
+    /* الاثنين */
+    const days={};for(const t of T){const d=t.payday||'';(days[d]=days[d]||[]).push(t)}
+    for(const p of P)days[p.at]=days[p.at]||[];
+    const keys=Object.keys(days).filter(Boolean).sort().reverse(),box=$('tb-pays');box.replaceChildren();
+    if(!keys.length){const p=document.createElement('p');p.className='empty';p.textContent='لا عوائد بعد.';box.append(p)}
+    const td0=today();
+    for(const k of keys){
+      const l=days[k],e=sum(l,t=>t.payout),pay=P.find(x=>x.at===k);
+      const row=document.createElement('div');row.className='pd'+(pay?' done':(k<td0?' late':''));
+      const h=document.createElement('div');h.className='pdh';
+      const t1=document.createElement('b');t1.textContent='الاثنين '+dateTxt(k);
+      const t2=document.createElement('small');t2.textContent=l.length+' عملية · المتوقع '+fmt(e);
+      h.append(t1,t2);row.append(h);
+      if(pay){
+        const r=document.createElement('div');r.className='pdv';
+        const v=document.createElement('b');v.className='num good';v.textContent=fmt(pay.amount);
+        const df=Math.round((pay.amount-e)*100)/100,dd=document.createElement('small');
+        dd.textContent=Math.abs(df)<0.01?'مطابق للمتوقع':('الفرق '+(df>0?'+':'')+fmt(df));
+        const und=document.createElement('button');und.type='button';und.className='del';und.textContent='✕';und.setAttribute('aria-label','إلغاء تسجيل العائد');
+        armed(und,'✕','إلغاء',()=>run('pay'+pay.id,()=>api('DELETE','/api/tabby/payout/'+pay.id)).then(load));
+        r.append(v,dd,und);row.append(r);
+        if(pay.note){const n=document.createElement('p');n.className='pdn';n.textContent=pay.note;row.append(n)}
+      }else{
+        const f=document.createElement('form');f.className='pdf';
+        const inp=document.createElement('input');inp.type='number';inp.step='any';inp.inputMode='decimal';inp.className='num';inp.placeholder=fmt(e);inp.setAttribute('aria-label','المبلغ الذي وصل');
+        const nt=document.createElement('input');nt.type='text';nt.placeholder='ملاحظة (اختياري)';nt.setAttribute('aria-label','ملاحظة');
+        const bt=document.createElement('button');bt.className='primary';bt.type='submit';bt.textContent='وصل';
+        f.append(inp,nt,bt);
+        f.addEventListener('submit',ev=>{ev.preventDefault();const amt=+inp.value||Math.round(e*100)/100;if(!amt)return;
+          run('pay'+k,()=>api('POST','/api/tabby/payout',{at:k,amount:amt,note:nt.value.trim()})).then(load)});
+        row.append(f);
+      }
+      box.append(row);
+    }
+    /* العمليات */
     const tb=$('tb-list');tb.replaceChildren();
-    if(!S.tabby.length){const tr=document.createElement('tr');const c=td();c.colSpan=11;c.className='empty';c.textContent='لا توجد عمليات تابي بعد.';tr.append(c);tb.append(tr)}
-    const late=today();
-    for(const t of S.tabby){
+    if(!T.length){const tr=document.createElement('tr');const c=td();c.colSpan=8;c.className='empty';c.textContent='لا توجد عمليات تابي بعد.';tr.append(c);tb.append(tr)}
+    for(const t of T){
       const tr=document.createElement('tr');
       const up=(f,v)=>run('t'+t.id,()=>api('PUT','/api/tabby/'+t.id,{[f]:v})).then(load);
       const cell=(v,cls)=>{const c=td();c.className='num calc'+(cls?' '+cls:'');c.textContent=v;return c};
       const dt=td();dt.className='num';dt.textContent=dateTxt(t.at);
-      const pd=td();pd.className='num';pd.textContent=t.received?'وصل':dateTxt(t.payday);if(!t.received&&t.payday&&t.payday<late)pd.classList.add('neg');
-      const rb=document.createElement('input');rb.type='checkbox';rb.checked=!!t.received;rb.setAttribute('aria-label','وصل التحويل');rb.addEventListener('change',()=>up('received',rb.checked));
+      const pd=td();pd.className='num';pd.textContent=(t.received?'✓ ':'')+dateTxt(t.payday);if(t.received)pd.classList.add('pos');
       const del=document.createElement('button');del.type='button';del.className='del';del.textContent='✕';del.setAttribute('aria-label','حذف العملية');
       armed(del,'✕','تأكيد الحذف',()=>run('t'+t.id,()=>api('DELETE','/api/tabby/'+t.id)).then(load));
       tr.append(dt,td(field('w-name','text',t.note,'العميل',v=>up('note',v))),td(field('w-money','number',t.cards,'0',v=>up('cards',v||0))),
-        cell(t.months),td(field('w-money','number',t.link,'0',v=>up('link',v||0))),td(field('w-money','number',t.first,'0',v=>up('first',v||0))),
-        cell(fmt(t.fee)),cell(fmt(t.profit),'pos'),pd,td(rb),td(del));
+        td(field('w-money','number',t.first,'0',v=>up('first',v||0))),td(field('w-money','number',t.link,'0',v=>up('link',v||0))),
+        cell(fmt(t.profit),'pos'),pd,td(del));
       tb.append(tr);
     }
   }
+
 
   /* ---------- tabs ---------- */
   function tabsFor(){

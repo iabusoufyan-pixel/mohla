@@ -146,14 +146,14 @@
     <div class="card">
       <div class="card-h"><h2>حاسبة رابط الدفع</h2><span class="ratechip">تابي وتمارا</span></div>
       <form id="lc-form" class="nform" novalidate>
-        <label>الجهة<select id="lc-prov"><option value="6.99">تابي</option><option value="tamara">تمارا</option></select></label>
+        <label>الجهة<select id="lc-prov"><option value="tabby">تابي</option><option value="tamara">تمارا</option></select></label>
         <label>العمولة ٪ (قبل الضريبة)<input id="lc-fee" type="number" inputmode="decimal" min="0" step="any" class="num" value="6.99"></label>
         <label>قيمة البطاقات<input id="lc-cards" type="number" inputmode="decimal" min="0" step="any" class="num" value="1500"></label>
         <label>الربح الصافي ٪<input id="lc-profit" type="number" inputmode="decimal" min="0" step="any" class="num" value="20"></label>
         <label>الدفعة الأولى<select id="lc-who"><option value="us">علينا</option><option value="cu">على العميل</option></select></label>
         <label id="lc-mw">عدد الأشهر<select id="lc-months"><option>3</option><option selected>4</option><option>6</option><option>8</option><option>12</option><option>24</option></select></label>
         <div class="lc-out wide"><small>اكتب في رابط الدفع</small><b id="lc-link">—</b><div id="lc-det"></div></div>
-        <p class="note wide">العمولة محسوبة بنسبتها + 1.5 ريال، وعليها ضريبة 15٪، والمبلغ مقرّب للأعلى لينتهي بـ9. اكتب عمولة تمارا من عقدك. في 6 أشهر فأكثر قد تضيف الجهة ربحها على القسط.</p>
+        <p class="note wide">العمولة محسوبة بنسبتها + 1.5 ريال، وعليها ضريبة 15٪، والمبلغ مقرّب للأعلى لينتهي بـ9. عمولة تابي وتمارا 6.99٪، وتعدّلها إن تغيّر العقد. في 6 أشهر فأكثر قد تضيف الجهة ربحها على القسط.</p>
       </form>
     </div>
     <div class="card">
@@ -257,6 +257,6 @@
 </div>
 
 <input type="file" id="file" accept="image/*,application/pdf" hidden>
-<script src="{{ url_for('static', filename='app.js') }}?v=25"></script>
+<script src="{{ url_for('static', filename='app.js') }}?v=26"></script>
 </body>
 </html>

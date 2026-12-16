@@ -469,7 +469,7 @@
 
   /* ---------- tabs ---------- */
   function tabsFor(){
-    if(ADMIN) return [['summary','الملخص'],['clients','العملاء'],['tabby','تابي'],['partners','الشركاء'],['settings','الإعدادات']];
+    if(ADMIN) return [['summary','الملخص'],['clients','العملاء'],['tabby','تابي وتمارا'],['partners','الشركاء'],['settings','الإعدادات']];
     return [['summary','الملخص']];
   }
   function applyTabs(){
@@ -590,4 +590,28 @@
     if(!$('acct-modal').hidden||!$('pw-modal').hidden) return;
     load();
   },30000);
+})();
+
+/* حاسبة رابط الدفع */
+(function(){
+  const g=id=>document.getElementById(id);if(!g('lc-form'))return;
+  const keys=['lc-prov','lc-fee','lc-cards','lc-profit','lc-who','lc-months'];
+  try{const s=JSON.parse(localStorage.getItem('lcalc')||'{}');keys.forEach(k=>{if(s[k]!=null)g(k).value=s[k]})}catch(e){}
+  const n=v=>Number(v).toLocaleString('en-US',{maximumFractionDigits:0});
+  function calc(){
+    const prov=g('lc-prov').value;
+    const who=g('lc-who').value,m=+g('lc-months').value,C=+g('lc-cards').value||0,p=+g('lc-profit').value||0,r=(+g('lc-fee').value||0)/100;
+    g('lc-mw').style.display=who==='us'?'':'none';
+    try{const s={};keys.forEach(k=>s[k]=g(k).value);localStorage.setItem('lcalc',JSON.stringify(s))}catch(e){}
+    const d=who==='us'?1/m:0,den=1-r*1.15-d;
+    if(C<=0||den<=0){g('lc-link').textContent='—';g('lc-det').textContent='';return}
+    let L=(C*(1+p/100)+1.725)/den;L=Math.ceil((L+1)/10)*10-1;
+    const fee=(r*L+1.5)*1.15,first=L*d,prof=L-fee-first-C;
+    g('lc-link').textContent=n(L);
+    g('lc-det').innerHTML='<span>ربحك <b>'+n(prof)+'</b> ('+Math.round(prof/C*100)+'٪)</span><span>العمولة <b>'+n(fee)+'</b></span><span>الدفعة الأولى <b>'+(who==='us'?n(first)+' علينا':'على العميل')+'</b></span><span>القسط ≈ <b>'+n(L/(who==='us'?m:4))+'</b></span>';
+  }
+  g('lc-prov').addEventListener('change',()=>{const v=g('lc-prov').value;if(v!=='tamara')g('lc-fee').value=v;else g('lc-fee').value='';g('lc-fee').focus();calc()});
+  keys.forEach(k=>g(k).addEventListener('input',calc));
+  g('lc-form').addEventListener('submit',e=>e.preventDefault());
+  calc();
 })();

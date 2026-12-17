@@ -165,12 +165,13 @@
       <div id="tb-pays"></div>
     </div>
     <details class="card tb-add">
-      <summary><h2>+ عملية تابي جديدة</h2></summary>
+      <summary><h2>+ عملية جديدة (تابي أو تمارا)</h2></summary>
       <form id="tb-form" class="nform" novalidate>
+        <label>الجهة<select id="tb-prov"><option value="tabby">تابي</option><option value="tamara">تمارا</option></select></label>
         <label>العميل<input id="tb-note" type="text" autocomplete="off"></label>
         <label>التاريخ<input id="tb-date" type="date" dir="ltr"></label>
         <label>قيمة البطاقات<input id="tb-cards" type="number" inputmode="decimal" min="0" step="any" class="num" placeholder="1000"></label>
-        <label>عدد الأشهر في تابي<select id="tb-months"><option>3</option><option selected>4</option><option>6</option><option>8</option><option>12</option><option>24</option></select></label>
+        <label>عدد الأشهر<select id="tb-months"><option>3</option><option selected>4</option><option>6</option><option>8</option><option>12</option><option>24</option></select></label>
         <label>رابط الدفع<input id="tb-link" type="number" inputmode="decimal" min="0" step="any" class="num" placeholder="يُحسب تلقائيًا"></label>
         <label>الدفعة الأولى (علينا)<input id="tb-first" type="number" inputmode="decimal" min="0" step="any" class="num" placeholder="الرابط ÷ الأشهر"></label>
         <div class="nsum wide" id="tb-prev"></div>
@@ -181,8 +182,8 @@
     </details>
     <div class="card">
       <div class="card-h"><h2>العمليات</h2></div>
-      <div class="scroll"><table style="min-width:720px">
-        <thead><tr><th>التاريخ</th><th>العميل</th><th>البطاقات</th><th>الدفعة الأولى</th><th>الرابط</th><th>الربح</th><th>عائده يوم</th><th></th></tr></thead>
+      <div class="scroll"><table style="min-width:800px">
+        <thead><tr><th>التاريخ</th><th>الجهة</th><th>العميل</th><th>البطاقات</th><th>الدفعة الأولى</th><th>الرابط</th><th>الربح</th><th>عائده يوم</th><th></th></tr></thead>
         <tbody id="tb-list"></tbody>
       </table></div>
     </div>
@@ -257,6 +258,6 @@
 </div>
 
 <input type="file" id="file" accept="image/*,application/pdf" hidden>
-<script src="{{ url_for('static', filename='app.js') }}?v=26"></script>
+<script src="{{ url_for('static', filename='app.js') }}?v=27"></script>
 </body>
 </html>

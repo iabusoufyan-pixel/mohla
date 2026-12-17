@@ -398,7 +398,7 @@
   $('tb-link').addEventListener('input',()=>{tAuto=!$('tb-link').value;tCalc()});
   $('tb-first').addEventListener('input',()=>{fAuto=!$('tb-first').value;tCalc()});
   $('tb-form').addEventListener('submit',ev=>{ev.preventDefault();
-    const d={note:$('tb-note').value.trim(),at:$('tb-date').value||today(),cards:+$('tb-cards').value||0,months:+$('tb-months').value||4,link:+$('tb-link').value||0,first:+$('tb-first').value||0};
+    const d={provider:$('tb-prov').value,note:$('tb-note').value.trim(),at:$('tb-date').value||today(),cards:+$('tb-cards').value||0,months:+$('tb-months').value||4,link:+$('tb-link').value||0,first:+$('tb-first').value||0};
     if(!d.cards||!d.link){$('tb-err').textContent='اكتب قيمة البطاقات ومبلغ رابط الدفع';return}
     $('tb-err').textContent='';
     run('tbnew',()=>api('POST','/api/tabby',d)).then(()=>{['tb-note','tb-cards','tb-link','tb-first'].forEach(i=>$(i).value='');tAuto=fAuto=true;tCalc();load()},e=>{$('tb-err').textContent=e.message});
@@ -450,7 +450,7 @@
     }
     /* العمليات */
     const tb=$('tb-list');tb.replaceChildren();
-    if(!T.length){const tr=document.createElement('tr');const c=td();c.colSpan=8;c.className='empty';c.textContent='لا توجد عمليات تابي بعد.';tr.append(c);tb.append(tr)}
+    if(!T.length){const tr=document.createElement('tr');const c=td();c.colSpan=9;c.className='empty';c.textContent='لا توجد عمليات بعد.';tr.append(c);tb.append(tr)}
     for(const t of T){
       const tr=document.createElement('tr');
       const up=(f,v)=>run('t'+t.id,()=>api('PUT','/api/tabby/'+t.id,{[f]:v})).then(load);
@@ -459,7 +459,10 @@
       const pd=td();pd.className='num';pd.textContent=(t.received?'✓ ':'')+dateTxt(t.payday);if(t.received)pd.classList.add('pos');
       const del=document.createElement('button');del.type='button';del.className='del';del.textContent='✕';del.setAttribute('aria-label','حذف العملية');
       armed(del,'✕','تأكيد الحذف',()=>run('t'+t.id,()=>api('DELETE','/api/tabby/'+t.id)).then(load));
-      tr.append(dt,td(field('w-name','text',t.note,'العميل',v=>up('note',v))),td(field('w-money','number',t.cards,'0',v=>up('cards',v||0))),
+      const pv=document.createElement('select');pv.setAttribute('aria-label','الجهة');
+      for(const [v,l] of [['tabby','تابي'],['tamara','تمارا']]){const o=document.createElement('option');o.value=v;o.textContent=l;if((t.provider||'tabby')===v)o.selected=true;pv.append(o)}
+      pv.addEventListener('change',()=>up('provider',pv.value));
+      tr.append(dt,td(pv),td(field('w-name','text',t.note,'العميل',v=>up('note',v))),td(field('w-money','number',t.cards,'0',v=>up('cards',v||0))),
         td(field('w-money','number',t.first,'0',v=>up('first',v||0))),td(field('w-money','number',t.link,'0',v=>up('link',v||0))),
         cell(fmt(t.profit),'pos'),pd,td(del));
       tb.append(tr);

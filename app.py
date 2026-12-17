@@ -95,6 +95,7 @@ class TabbyOp(db.Model):
     months = db.Column(db.Integer, nullable=False, default=4)
     first = db.Column(db.Float, nullable=False, default=0)   # الدفعة الأولى التي ندفعها عن العميل
     received = db.Column(db.Boolean, default=False)
+    provider = db.Column(db.String(10), default="tabby")  # tabby أو tamara
 
 
 class TabbyPayout(db.Model):
@@ -125,7 +126,7 @@ def tabby_json(t):
     fee = tabby_fee(t.link)
     payout = round((t.link or 0) - fee, 2)
     return {"id": t.id, "at": t.at, "note": t.note or "", "cards": t.cards, "link": t.link, "months": t.months,
-            "first": t.first, "received": bool(t.received), "fee": fee, "payout": payout,
+            "first": t.first, "received": bool(t.received), "provider": t.provider or "tabby", "fee": fee, "payout": payout,
             "out": round((t.cards or 0) + (t.first or 0), 2), "profit": round(payout - (t.cards or 0) - (t.first or 0), 2),
             "payday": tabby_payday(t.at)}
 
@@ -311,7 +312,8 @@ def add_missing_columns():
     try:
         insp = db.inspect(db.engine)
         for table, adds in (("client", (("bond_no", "VARCHAR(60)"), ("due_date", "VARCHAR(10)"), ("fee", "FLOAT"))),
-                            ("partner", (("view_token", "VARCHAR(40)"),))):
+                            ("partner", (("view_token", "VARCHAR(40)"),)),
+                            ("tabby_op", (("provider", "VARCHAR(10)"),))):
             cols = {c["name"] for c in insp.get_columns(table)}
             for name, typ in adds:
                 if name not in cols:
@@ -1075,12 +1077,14 @@ def register(app):
             t.at = date_str(d["at"]) or t.at
         if "received" in d:
             t.received = bool(d["received"])
+        if d.get("provider") in ("tabby", "tamara"):
+            t.provider = d["provider"]
 
     @app.route("/api/tabby", methods=["POST"])
     @login_required("admin")
     def tabby_new():
         d = request.json or {}
-        t = TabbyOp(at=date_str(d.get("at")) or datetime.now(KSA).strftime("%Y-%m-%d"), months=4, received=False)
+        t = TabbyOp(at=date_str(d.get("at")) or datetime.now(KSA).strftime("%Y-%m-%d"), months=4, received=False, provider="tabby")
         tabby_fill(t, d)
         if not (t.cards and t.link):
             return jsonify(error="اكتب قيمة البطاقات ومبلغ رابط الدفع"), 400

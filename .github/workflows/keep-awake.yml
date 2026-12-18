@@ -1,12 +1,22 @@
 name: keep-awake
-# يزور الموقع كل 10 دقائق حتى لا ينام على خطة Render المجانية
+# يبقي الموقع صاحيًا على خطة Render المجانية.
+# جدولة GitHub تتأخر ساعات أحيانًا، فكل تشغيل يبقى قرابة 6 ساعات ويزور الموقع كل 8 دقائق،
+# والتشغيل الجديد يحل محل القديم حتى لا تتراكم.
 on:
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "7 * * * *"
   workflow_dispatch:
+concurrency:
+  group: keep-awake
+  cancel-in-progress: true
 jobs:
   ping:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 358
     steps:
-      - run: curl -fsS --retry 3 --retry-delay 20 --max-time 90 https://mohla.onrender.com/healthz
+      - run: |
+          end=$((SECONDS + 350*60))
+          while [ $SECONDS -lt $end ]; do
+            curl -sS -o /dev/null -w "%{http_code} %{time_total}s\n" --max-time 90 https://mohla.onrender.com/healthz || true
+            sleep 480
+          done

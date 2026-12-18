@@ -766,7 +766,8 @@ def register(app):
             accounts = {x.partner_id: x.username for x in User.query.filter(User.partner_id.isnot(None))}
             subs = dict(db.session.query(PushSub.partner_id, db.func.count(PushSub.id)).group_by(PushSub.partner_id).all())
             clients = [client_json(c) for c in Client.query.filter(Client.partner_id.is_(None)).order_by(Client.slot)]
-            return jsonify(role="admin", username=u.username, rate=get_rate(), share=share,
+            st = db.session.get(Setting, "stock")
+            return jsonify(role="admin", username=u.username, rate=get_rate(), share=share, stock=float(st.value) if st and st.value else 0,
                            total_capital=total, pool=ps, clients=clients,
                            tabby=[tabby_json(t) for t in TabbyOp.query.order_by(TabbyOp.at.desc(), TabbyOp.id.desc())],
                            tabby_payouts=[payout_json(p) for p in TabbyPayout.query.order_by(TabbyPayout.at.desc())],
@@ -1143,6 +1144,18 @@ def register(app):
         db.session.merge(s)
         db.session.commit()
         return jsonify(rate=r)
+
+    @app.route("/api/stock", methods=["PUT"])
+    @login_required("admin")
+    def stock_set():
+        v = num((request.json or {}).get("stock"))
+        if v is None or v < 0:
+            abort(400)
+        s = db.session.get(Setting, "stock") or Setting(key="stock")
+        s.value = str(v)
+        db.session.merge(s)
+        db.session.commit()
+        return jsonify(stock=v)
 
     @app.route("/api/share", methods=["PUT"])
     @login_required("admin")

@@ -9,7 +9,7 @@
   const MIN_CLIENTS=20, PRESETS=[10,20,30];
   const current='pool';  // صندوق واحد مشترك
 
-  let S={rate:30,share:50,totalCap:0,partners:[],clients:[],expenses:[],tabby:[],payouts:[],me:null};
+  let S={rate:30,share:50,stock:0,totalCap:0,partners:[],clients:[],expenses:[],tabby:[],payouts:[],me:null};
   let tab=null, extra=0, loaded=false;
 
   /* ---------- api ---------- */
@@ -26,7 +26,7 @@
   async function load(){
     try{
       const j=await api('GET','/api/state');
-      S={rate:j.rate??30,share:j.share??50,totalCap:+j.total_capital||0,partners:j.partners||[],clients:j.clients||[],expenses:j.expenses||[],tabby:j.tabby||[],payouts:j.tabby_payouts||[],me:j.me||null};
+      S={rate:j.rate??30,share:j.share??50,stock:+j.stock||0,totalCap:+j.total_capital||0,partners:j.partners||[],clients:j.clients||[],expenses:j.expenses||[],tabby:j.tabby||[],payouts:j.tabby_payouts||[],me:j.me||null};
       sortPartners();
       if(!loaded){loaded=true;setStatus(!ADMIN&&!S.me?'لم يُربط حسابك بشريك بعد. تواصل مع صاحب الدفتر.':'البيانات محدّثة',!ADMIN&&!S.me)}
       refresh();
@@ -92,7 +92,7 @@
     for(const [k,v,cls,kind] of list){
       const r=document.createElement('div');r.className='row'+(kind?' '+kind:'');
       const a=document.createElement('span');a.className='k';a.textContent=k;
-      const b=document.createElement('span');b.className='val num'+(cls?' '+cls:'');b.textContent=v;
+      const b=document.createElement('span');b.className='val num'+(cls?' '+cls:'');if(v instanceof Node)b.append(v);else b.textContent=v;
       r.append(a,b);box.append(r);
     }
   }
@@ -115,7 +115,9 @@
       const cardsOut=p.out+tbCards, paysOut=firstCash+bondCash;
       let gPaid=0;for(const c of S.clients)if(c.paid&&c.taken!=null)gPaid+=(+c.due||0)-(+c.taken||0);
       const payIn=S.payouts.reduce((a,x)=>a+(+x.amount||0),0),back=p.paid+payIn+p.feeBack,gain=gPaid+p.tbC;
-      const left=S.totalCap-cardsOut-paysOut-mOther+gain;
+      const left=S.totalCap-cardsOut-paysOut-mOther+gain-S.stock;
+      const stk=document.createElement('input');stk.type='number';stk.min='0';stk.step='any';stk.inputMode='decimal';stk.className='num w-money';stk.value=S.stock||'';stk.placeholder='0';stk.setAttribute('aria-label','قيمة البطاقات التي لم تبعها');
+      stk.addEventListener('change',()=>run('stock',()=>api('PUT','/api/stock',{stock:+stk.value||0})).then(load));
       rows([
         ['رأس المال المستلم',fmt(S.totalCap),'','total'],
         ['العوائد التي رجعت لحسابي',fmt(back),'good','total'],
@@ -123,19 +125,20 @@
         ['تحويلات تابي وتمارا',fmt(payIn),'','sub'],
         ['المسترد من رسوم السندات',fmt(p.feeBack),'','sub'],
         ['منها ربح محصّل (زاد به رأس المال)',fmt(gain),'good','sub'],
-        ['١. في حسابي (نقدًا)',fmt(left),left<0?'bad':'good','total'],
-        ['٢. اشتريت به بطاقات',fmt(cardsOut),'','total'],
-        ['عند عملاء المهلة (يرجع يوم الراتب)',fmt(p.out),'','sub'],
-        ['بطاقات تابي وتمارا (يرجع يوم الاثنين)',fmt(tbCards),'','sub'],
-        ['٣. صرفته في دفعات وسندات',fmt(paysOut),'','total'],
+        ['١. عندي بحسابي',fmt(left),left<0?'bad':'good','total'],
+        ['٢. بطاقات اشتريتها ولم أبعها',stk,'','total'],
+        ['٣. بعتها وتنتظر السداد',fmt(cardsOut),'','total'],
+        ['بالمهلة (يرجع يوم الراتب)',fmt(p.out),'','sub'],
+        ['تابي وتمارا (يرجع يوم الاثنين)',fmt(tbCards),'','sub'],
+        ['٤. مصروفات: دفعات وسندات',fmt(paysOut+mOther),'','total'],
         ['الدفعات الأولى (ترجع مع التحويل)',fmt(firstCash),'','sub'],
         ['رسوم السندات (يرجع 35 من كل 75)',fmt(bondCash),'','sub'],
-        ['٤. صرفته (مصروفات أخرى)',fmt(mOther),mOther?'bad':'','total'],
+        ...(mOther?[['مصروفات أخرى (لا ترجع)',fmt(mOther),'bad','sub']]:[]),
         ['الأرباح المتوقعة',fmt(p.profit),'good','total'],
         ['للشركاء ('+S.share+'٪)',fmt(ps),'good','sub'],
         ['للتشغيل ('+(100-S.share)+'٪)',fmt(p.profit-ps),'','sub'],
       ]);
-      header('في حسابي من رأس المال',left);
+      header('عندي بحسابي',left);
       $('sum-pill').textContent=p.n+' عميل مهلة · '+p.tbN+' تابي';
       const late=S.clients.filter(isLate).length;if(late)$('sum-pill').textContent+=' · متأخر '+late;
       kpis([]);

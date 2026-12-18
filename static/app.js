@@ -9,7 +9,7 @@
   const MIN_CLIENTS=20, PRESETS=[10,20,30];
   const current='pool';  // صندوق واحد مشترك
 
-  let S={rate:30,share:50,stock:0,totalCap:0,partners:[],clients:[],expenses:[],tabby:[],payouts:[],me:null};
+  let S={rate:30,share:50,stock:0,totalCap:0,partners:[],clients:[],expenses:[],tabby:[],payouts:[],draws:[],me:null};
   let tab=null, extra=0, loaded=false;
 
   /* ---------- api ---------- */
@@ -26,7 +26,7 @@
   async function load(){
     try{
       const j=await api('GET','/api/state');
-      S={rate:j.rate??30,share:j.share??50,stock:+j.stock||0,totalCap:+j.total_capital||0,partners:j.partners||[],clients:j.clients||[],expenses:j.expenses||[],tabby:j.tabby||[],payouts:j.tabby_payouts||[],me:j.me||null};
+      S={rate:j.rate??30,share:j.share??50,stock:+j.stock||0,totalCap:+j.total_capital||0,partners:j.partners||[],clients:j.clients||[],expenses:j.expenses||[],tabby:j.tabby||[],payouts:j.tabby_payouts||[],draws:j.draws||[],me:j.me||null};
       sortPartners();
       if(!loaded){loaded=true;setStatus(!ADMIN&&!S.me?'لم يُربط حسابك بشريك بعد. تواصل مع صاحب الدفتر.':'البيانات محدّثة',!ADMIN&&!S.me)}
       refresh();
@@ -105,6 +105,27 @@
     const hb=$('hb');hb.replaceChildren(fmt(val));const c=document.createElement('span');c.className='cur';c.textContent='ريال';hb.append(c);
     hb.classList.toggle('neg',val<0);
   }
+  function renderDraws(){
+    const tb=$('dr-list');if(!tb)return;tb.replaceChildren();
+    $('dr-pill').textContent=S.draws.length?S.draws.length+' عملية':'لا شيء';
+    if(!S.draws.length){const tr=document.createElement('tr');const c=td();c.colSpan=5;c.className='empty';c.textContent='لا سحوبات ولا توزيعات بعد.';tr.append(c);tb.append(tr)}
+    for(const w of S.draws){
+      const tr=document.createElement('tr');
+      const dt=td();dt.className='num';dt.textContent=dateTxt(w.at);
+      const k=td();k.textContent=w.who==='partners'?'توزيع على الشركاء':'سحب من ربحي';
+      const a=td();a.className='num';a.textContent=fmt(w.amount);
+      const n=td();n.textContent=w.note;
+      const del=document.createElement('button');del.type='button';del.className='del';del.textContent='✕';del.setAttribute('aria-label','حذف');
+      armed(del,'✕','تأكيد الحذف',()=>run('w'+w.id,()=>api('DELETE','/api/draw/'+w.id)).then(load));
+      tr.append(dt,k,a,n,td(del));tb.append(tr);
+    }
+  }
+  if($('dr-form'))$('dr-form').addEventListener('submit',ev=>{ev.preventDefault();
+    const amount=+$('dr-amount').value||0;if(!amount){$('dr-err').textContent='اكتب المبلغ';return}
+    $('dr-err').textContent='';
+    run('drnew',()=>api('POST','/api/draw',{who:$('dr-who').value,amount,note:$('dr-note').value.trim(),at:$('dr-date').value||today()}))
+      .then(()=>{$('dr-amount').value='';$('dr-note').value='';load()},e=>{$('dr-err').textContent=e.message});
+  });
   function renderSummary(){
     if(ADMIN){
       const p=pool();const ps=Math.round(p.profit*S.share)/100;
@@ -115,7 +136,9 @@
       const cardsOut=p.out+tbCards, paysOut=firstCash+bondCash;
       let gPaid=0;for(const c of S.clients)if(c.paid&&c.taken!=null)gPaid+=(+c.due||0)-(+c.taken||0);
       const payIn=S.payouts.reduce((a,x)=>a+(+x.amount||0),0),back=p.paid+payIn+p.feeBack,gain=gPaid+p.tbC;
-      const left=S.totalCap-cardsOut-paysOut-mOther+gain-S.stock;
+      let drMe=0,drP=0;for(const w of S.draws){if(w.who==='partners')drP+=+w.amount||0;else drMe+=+w.amount||0}
+      const left=S.totalCap-cardsOut-paysOut-mOther+gain-S.stock-drMe-drP;
+      const gP=gain*S.share/100,gMe=gain-gP;
       const stk=document.createElement('input');stk.type='number';stk.min='0';stk.step='any';stk.inputMode='decimal';stk.className='num w-money';stk.value=S.stock||'';stk.placeholder='0';stk.setAttribute('aria-label','قيمة البطاقات التي لم تبعها');
       stk.addEventListener('change',()=>run('stock',()=>api('PUT','/api/stock',{stock:+stk.value||0})).then(load));
       rows([
@@ -126,9 +149,10 @@
         ['المسترد من رسوم السندات',fmt(p.feeBack),'','sub'],
         ['منها ربح',fmt(gain),'good','sub'],
         ['١. عندي بحسابي',fmt(left),left<0?'bad':'good','total'],
-        ['منه رأس مال',fmt(left-gain),'','sub'],
-        ['منه ربح محصّل للشركاء ('+S.share+'٪)',fmt(gain*S.share/100),'','sub'],
-        ['منه ربح محصّل لي ('+(100-S.share)+'٪)',fmt(gain-gain*S.share/100),'good','sub'],
+        ['منه رأس مال',fmt(left-(gP-drP)-(gMe-drMe)),'','sub'],
+        ['منه ربح الشركاء لم يوزَّع ('+S.share+'٪)',fmt(gP-drP),'','sub'],
+        ['منه ربحي لم أسحبه ('+(100-S.share)+'٪)',fmt(gMe-drMe),'good','sub'],
+        ...(drMe||drP?[['سحبت من ربحي',fmt(drMe),'','sub'],['وزّعت على الشركاء',fmt(drP),'','sub']]:[]),
         ['٢. بطاقات اشتريتها ولم أبعها',stk,'','total'],
         ['٣. بعتها وتنتظر السداد',fmt(cardsOut),'','total'],
         ['بالمهلة (يرجع يوم الراتب)',fmt(p.out),'','sub'],
@@ -144,7 +168,7 @@
       header('عندي بحسابي',left);
       $('sum-pill').textContent=p.n+' عميل مهلة · '+p.tbN+' تابي';
       const late=S.clients.filter(isLate).length;if(late)$('sum-pill').textContent+=' · متأخر '+late;
-      kpis([]);
+      kpis([]);renderDraws();
     }else{
       const m=S.me;if(!m){rows([]);return}
       $('title').firstChild.textContent=(m.name||'صفحتي')+' ';$('subtitle').textContent='رأس مالك ونصيبك في مهلة';

@@ -272,3 +272,7 @@ button.primary,.primary{background:var(--accent);color:#fff;border-color:var(--a
 .lc-out>b{display:block;font-size:40px;font-weight:800;color:var(--gold);direction:ltr;text-align:right;line-height:1.2}
 #lc-det{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--muted)}
 #lc-det b{color:var(--fg);direction:ltr;display:inline-block}
+.dr-card>summary{list-style:none;cursor:pointer;padding:14px 18px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.dr-card>summary::-webkit-details-marker{display:none}
+.dr-card>summary h2{margin:0;font-size:1.05rem}
+.dr-card>.nform{padding:0 18px 12px}

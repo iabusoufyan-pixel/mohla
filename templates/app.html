@@ -20,7 +20,7 @@
 <link rel="apple-touch-icon" href="{{ url_for('static', filename='logo.svg') }}">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@600;700&display=swap">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=21">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=22">
 </head>
 <body data-role="{{ role }}">
 <div class="band gut"><div class="band-in">
@@ -47,6 +47,21 @@
       <div class="card-h"><h2 id="sum-title">كشف الحساب</h2><span class="pill" id="sum-pill">—</span></div>
       <div class="rows" id="sum-rows"></div>
     </div>
+    {% if role == 'admin' %}<details class="card dr-card">
+      <summary><h2>السحوبات والتوزيعات</h2><span class="pill" id="dr-pill">—</span></summary>
+      <form id="dr-form" class="nform" novalidate>
+        <label>النوع<select id="dr-who"><option value="me">سحبت ربحي</option><option value="partners">وزّعت ربح الشركاء</option></select></label>
+        <label>التاريخ<input id="dr-date" type="date" dir="ltr"></label>
+        <label>المبلغ<input id="dr-amount" type="number" inputmode="decimal" min="0" step="any" class="num"></label>
+        <label>ملاحظة<input id="dr-note" type="text" autocomplete="off"></label>
+        <div class="err-line wide" id="dr-err"></div>
+        <div class="wide"><button class="primary" type="submit">حفظ</button></div>
+      </form>
+      <div class="scroll"><table style="min-width:520px">
+        <thead><tr><th>التاريخ</th><th>النوع</th><th>المبلغ</th><th>ملاحظة</th><th></th></tr></thead>
+        <tbody id="dr-list"></tbody>
+      </table></div>
+    </details>{% endif %}
     {% if role != 'admin' %}<div class="card">{% include "_terms.html" %}</div>{% endif %}
   </section>
 
@@ -258,6 +273,6 @@
 </div>
 
 <input type="file" id="file" accept="image/*,application/pdf" hidden>
-<script src="{{ url_for('static', filename='app.js') }}?v=31"></script>
+<script src="{{ url_for('static', filename='app.js') }}?v=32"></script>
 </body>
 </html>

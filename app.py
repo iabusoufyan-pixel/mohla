@@ -98,6 +98,19 @@ class TabbyOp(db.Model):
     provider = db.Column(db.String(10), default="tabby")  # tabby أو tamara
 
 
+class Withdrawal(db.Model):
+    """سحب من الحساب: ربح سحبته لنفسي، أو ربح وزّعته على الشركاء."""
+    id = db.Column(db.Integer, primary_key=True)
+    at = db.Column(db.String(10), nullable=False)
+    who = db.Column(db.String(10), nullable=False, default="me")  # me أو partners
+    amount = db.Column(db.Float, nullable=False, default=0)
+    note = db.Column(db.String(200), default="")
+
+
+def draw_json(w):
+    return {"id": w.id, "at": w.at, "who": w.who, "amount": w.amount, "note": w.note or ""}
+
+
 class TabbyPayout(db.Model):
     """عائد تحويل تابي الفعلي (يوم الاثنين): للمطابقة مع المتوقع."""
     id = db.Column(db.Integer, primary_key=True)
@@ -772,6 +785,7 @@ def register(app):
                            tabby=[tabby_json(t) for t in TabbyOp.query.order_by(TabbyOp.at.desc(), TabbyOp.id.desc())],
                            tabby_payouts=[payout_json(p) for p in TabbyPayout.query.order_by(TabbyPayout.at.desc())],
                            expenses=[expense_json(e) for e in Expense.query.order_by(Expense.at.desc(), Expense.id.desc())],
+                           draws=[draw_json(w) for w in Withdrawal.query.order_by(Withdrawal.at.desc(), Withdrawal.id.desc())],
                            partners=[{"id": p.id, "name": p.name or "", "capital": p.capital, "order": p.order,
                                       "account": accounts.get(p.id), "link": p.view_token or "",
                                       "notify": subs.get(p.id, 0)} for p in partners])
@@ -1059,6 +1073,27 @@ def register(app):
             db.session.delete(e)
         else:
             expense_fill(e, request.json or {})
+        db.session.commit()
+        return jsonify(ok=True)
+
+    @app.route("/api/draw", methods=["POST"])
+    @login_required("admin")
+    def draw_new():
+        d = request.json or {}
+        amount = num(d.get("amount"))
+        if not amount or amount <= 0:
+            return jsonify(error="اكتب المبلغ"), 400
+        w = Withdrawal(at=date_str(d.get("at")) or datetime.now(KSA).strftime("%Y-%m-%d"),
+                       who="partners" if d.get("who") == "partners" else "me", amount=amount, note=text(d.get("note") or "", 200))
+        db.session.add(w)
+        db.session.commit()
+        return jsonify(draw_json(w))
+
+    @app.route("/api/draw/<int:wid>", methods=["DELETE"])
+    @login_required("admin")
+    def draw_del(wid):
+        w = db.session.get(Withdrawal, wid) or abort(404)
+        db.session.delete(w)
         db.session.commit()
         return jsonify(ok=True)
 

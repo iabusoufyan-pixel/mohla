@@ -110,21 +110,25 @@
       const p=pool();const ps=Math.round(p.profit*S.share)/100;
       $('sum-title').textContent='كشف حساب الصندوق';$('sum-pill').textContent=p.n+' عميل';
       let tbCards=0,tbFirst=0;for(const t of S.tabby)if(!t.received){tbCards+=+t.cards||0;tbFirst+=+t.first||0}
-      let mFirst=0,mBond=0;for(const e of S.expenses){const o=(+e.amount||0)-(e.returned?(+e.back||0):0);if(e.kind==='bond')mBond+=o;else mFirst+=o}
+      let mFirst=0,mBond=0,mOther=0;for(const e of S.expenses){const o=(+e.amount||0)-(e.returned?(+e.back||0):0);if(e.kind==='bond')mBond+=o;else if(e.kind==='other')mOther+=o;else mFirst+=o}
       const bondCash=p.feePaid-p.feeBack+mBond, firstCash=tbFirst+mFirst;
-      const left=S.totalCap-p.out-tbCards-firstCash-bondCash;
+      const cardsOut=p.out+tbCards, paysOut=firstCash+bondCash;
+      const left=S.totalCap-cardsOut-paysOut-mOther;
       rows([
-        ['رأس المال',fmt(S.totalCap),'','total'],
-        ['عند عملاء المهلة',fmt(-p.out),'bad','sub'],
-        ['بطاقات تابي (تنتظر التحويل)',fmt(-tbCards),'bad','sub'],
-        ['مصروف: الدفعات الأولى',fmt(-firstCash),'bad','sub'],
-        ['مصروف: رسوم السندات',fmt(-bondCash),'bad','sub'],
-        ['الباقي من رأس المال',fmt(left),left<0?'bad':'good','total'],
+        ['رأس المال المستلم',fmt(S.totalCap),'','total'],
+        ['١. في حسابي (نقدًا)',fmt(left),left<0?'bad':'good','total'],
+        ['٢. اشتريت به بطاقات',fmt(cardsOut),'','total'],
+        ['عند عملاء المهلة (يرجع يوم الراتب)',fmt(p.out),'','sub'],
+        ['بطاقات تابي وتمارا (يرجع يوم الاثنين)',fmt(tbCards),'','sub'],
+        ['٣. صرفته في دفعات وسندات',fmt(paysOut),'','total'],
+        ['الدفعات الأولى (ترجع مع التحويل)',fmt(firstCash),'','sub'],
+        ['رسوم السندات (يرجع 35 من كل 75)',fmt(bondCash),'','sub'],
+        ['٤. صرفته (مصروفات أخرى)',fmt(mOther),mOther?'bad':'','total'],
         ['الأرباح المتوقعة',fmt(p.profit),'good','total'],
         ['للشركاء ('+S.share+'٪)',fmt(ps),'good','sub'],
         ['للتشغيل ('+(100-S.share)+'٪)',fmt(p.profit-ps),'','sub'],
       ]);
-      header('الباقي من رأس المال',left);
+      header('في حسابي من رأس المال',left);
       $('sum-pill').textContent=p.n+' عميل مهلة · '+p.tbN+' تابي';
       const late=S.clients.filter(isLate).length;if(late)$('sum-pill').textContent+=' · متأخر '+late;
       kpis([]);
@@ -370,7 +374,7 @@
       tb.append(tr);
     }
   }
-  $('ex-kind').addEventListener('change',()=>{if($('ex-kind').value==='first')$('ex-back').value=$('ex-amount').value;else{$('ex-amount').value=75;$('ex-back').value=35}});
+  $('ex-kind').addEventListener('change',()=>{const k=$('ex-kind').value;if(k==='first')$('ex-back').value=$('ex-amount').value;else if(k==='bond'){$('ex-amount').value=75;$('ex-back').value=35}else{$('ex-back').value=0}});
   $('ex-amount').addEventListener('input',()=>{if($('ex-kind').value==='first')$('ex-back').value=$('ex-amount').value});
   $('ex-form').addEventListener('submit',ev=>{ev.preventDefault();
     const amount=+$('ex-amount').value||0;if(!amount){$('ex-err').textContent='اكتب مبلغ المصروف';return}

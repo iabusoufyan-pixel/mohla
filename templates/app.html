@@ -20,7 +20,7 @@
 <link rel="apple-touch-icon" href="{{ url_for('static', filename='logo.svg') }}">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@600;700&display=swap">
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=22">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=23">
 </head>
 <body data-role="{{ role }}">
 <div class="band gut"><div class="band-in">
@@ -168,6 +168,8 @@
         <label>الدفعة الأولى<select id="lc-who"><option value="us">علينا</option><option value="cu">على العميل</option></select></label>
         <label id="lc-mw">عدد الأشهر<select id="lc-months"><option>3</option><option selected>4</option><option>6</option><option>8</option><option>12</option><option>24</option></select></label>
         <div class="lc-out wide"><small>اكتب في رابط الدفع</small><b id="lc-link">—</b><div id="lc-det"></div></div>
+        <label class="wide">رسالة للعميل<textarea id="lc-msg" rows="8" readonly></textarea></label>
+        <div class="wide lc-acts"><button type="button" class="primary" id="lc-copy">نسخ الرسالة</button><a class="btn" id="lc-wa" target="_blank" rel="noopener">إرسال واتساب</a></div>
         <p class="note wide">العمولة محسوبة بنسبتها + 1.5 ريال، وعليها ضريبة 15٪، والمبلغ مقرّب للأعلى لينتهي بـ9. عمولة تابي وتمارا 6.99٪، وتعدّلها إن تغيّر العقد. في 6 أشهر فأكثر قد تضيف الجهة ربحها على القسط.</p>
       </form>
     </div>
@@ -273,6 +275,6 @@
 </div>
 
 <input type="file" id="file" accept="image/*,application/pdf" hidden>
-<script src="{{ url_for('static', filename='app.js') }}?v=32"></script>
+<script src="{{ url_for('static', filename='app.js') }}?v=33"></script>
 </body>
 </html>

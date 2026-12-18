@@ -276,3 +276,7 @@ button.primary,.primary{background:var(--accent);color:#fff;border-color:var(--a
 .dr-card>summary::-webkit-details-marker{display:none}
 .dr-card>summary h2{margin:0;font-size:1.05rem}
 .dr-card>.nform{padding:0 18px 12px}
+
+#lc-msg{width:100%;font:inherit;line-height:1.7;padding:10px 12px;border:1px solid var(--line,#ddd);border-radius:12px;background:var(--bg2,#fafafa);resize:vertical}
+.lc-acts{display:flex;gap:10px;flex-wrap:wrap}
+.lc-acts .btn{display:inline-flex;align-items:center;padding:10px 16px;border-radius:12px;border:1px solid #25d366;color:#128c4a;text-decoration:none;font-weight:700}

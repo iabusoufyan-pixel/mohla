@@ -648,12 +648,24 @@
     g('lc-mw').style.display=who==='us'?'':'none';
     try{const s={};keys.forEach(k=>s[k]=g(k).value);localStorage.setItem('lcalc',JSON.stringify(s))}catch(e){}
     const d=who==='us'?1/m:0,den=1-r*1.15-d;
-    if(C<=0||den<=0){g('lc-link').textContent='—';g('lc-det').textContent='';return}
+    if(C<=0||den<=0){g('lc-link').textContent='—';g('lc-det').textContent='';g('lc-msg').value='';return}
     let L=(C*(1+p/100)+1.725)/den;L=Math.ceil((L+1)/10)*10-1;
     const fee=(r*L+1.5)*1.15,first=L*d,prof=L-fee-first-C;
     g('lc-link').textContent=n(L);
+    const t=msg(L,first,m,who,C,prov);g('lc-msg').value=t;g('lc-wa').href='https://wa.me/?text='+encodeURIComponent(t);
     g('lc-det').innerHTML='<span>ربحك <b>'+n(prof)+'</b> ('+Math.round(prof/C*100)+'٪)</span><span>العمولة <b>'+n(fee)+'</b></span><span>الدفعة الأولى <b>'+(who==='us'?n(first)+' علينا':'على العميل')+'</b></span><span>القسط ≈ <b>'+n(L/(who==='us'?m:4))+'</b></span>';
   }
+  function msg(L,first,m,who,C,prov){
+    const name=prov==='tamara'?'تمارا':'تابي',approx=who==='us'&&m>=6?' تقريبًا':'';
+    const lines=['حيّاك الله 🌿','بطاقات سوا بقيمة '+n(C)+' ريال','رابط الدفع عبر '+name+': '+n(L)+' ريال'];
+    if(who==='us')lines.push('الدفعة الأولى علينا ('+n(first)+' ريال)','ويبقى عليك '+(m-1)+' أقساط × '+n(L/m)+' ريال'+approx,'اختر في الرابط '+m+' أشهر.');
+    else lines.push('تختار عدد الأشهر في '+name+' حسب أهليتك.');
+    lines.push('البطاقات تُسلَّم لك فور إتمام الدفع، وتصير ملكك.','🔒 لا تشارك رمز التحقق مع أي أحد، حتى معنا.','سعة الشمال · 0551331903');
+    return lines.join('\n');
+  }
+  g('lc-copy').addEventListener('click',()=>{const t=g('lc-msg').value;if(!t)return;
+    const done=()=>{g('lc-copy').textContent='تم النسخ ✓';setTimeout(()=>g('lc-copy').textContent='نسخ الرسالة',1800)};
+    (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(done,()=>{g('lc-msg').select();document.execCommand('copy');done()})});
   g('lc-prov').addEventListener('change',()=>{const v=g('lc-prov').value;g('lc-fee').value='6.99';calc()});
   keys.forEach(k=>g(k).addEventListener('input',calc));
   g('lc-form').addEventListener('submit',e=>e.preventDefault());

@@ -113,9 +113,16 @@
       let mFirst=0,mBond=0,mOther=0;for(const e of S.expenses){const o=(+e.amount||0)-(e.returned?(+e.back||0):0);if(e.kind==='bond')mBond+=o;else if(e.kind==='other')mOther+=o;else mFirst+=o}
       const bondCash=p.feePaid-p.feeBack+mBond, firstCash=tbFirst+mFirst;
       const cardsOut=p.out+tbCards, paysOut=firstCash+bondCash;
-      const left=S.totalCap-cardsOut-paysOut-mOther;
+      let gPaid=0;for(const c of S.clients)if(c.paid&&c.taken!=null)gPaid+=(+c.due||0)-(+c.taken||0);
+      const payIn=S.payouts.reduce((a,x)=>a+(+x.amount||0),0),back=p.paid+payIn+p.feeBack,gain=gPaid+p.tbC;
+      const left=S.totalCap-cardsOut-paysOut-mOther+gain;
       rows([
         ['رأس المال المستلم',fmt(S.totalCap),'','total'],
+        ['العوائد التي رجعت لحسابي',fmt(back),'good','total'],
+        ['سداد عملاء المهلة',fmt(p.paid),'','sub'],
+        ['تحويلات تابي وتمارا',fmt(payIn),'','sub'],
+        ['المسترد من رسوم السندات',fmt(p.feeBack),'','sub'],
+        ['منها ربح محصّل (زاد به رأس المال)',fmt(gain),'good','sub'],
         ['١. في حسابي (نقدًا)',fmt(left),left<0?'bad':'good','total'],
         ['٢. اشتريت به بطاقات',fmt(cardsOut),'','total'],
         ['عند عملاء المهلة (يرجع يوم الراتب)',fmt(p.out),'','sub'],
